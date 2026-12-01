@@ -1598,7 +1598,7 @@ let historicalSearchResults = [];
 historicalDate.max = new Date().toISOString().slice(0, 10);
 
 function selectHistoricalRecord(event) {
-  historicalTestEvent = { ...event, isHistoricalTest: true };
+  historicalTestEvent = event ? { ...event, isHistoricalTest: true } : null;
   historicalTestUsesEpicenter = false;
   if (historicalTestMapMarker) {
     historicalTestMapMarker.remove();
@@ -1619,6 +1619,8 @@ async function loadHistoricalTest(example = false) {
   historicalTestLoading = true;
   exampleButton.disabled = searchButton.disabled = true;
   const status = document.getElementById("historical-test-status");
+  historicalRecordPicker.hidden = true;
+  selectHistoricalRecord(null);
   status.textContent = `Loading EMSC reports for ${date} (UTC)…`;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
@@ -1671,7 +1673,7 @@ document.getElementById("historical-date-form").addEventListener("submit", event
   loadHistoricalTest();
 });
 historicalRecord.addEventListener("change", () => {
-  if (historicalRecord.value !== "") selectHistoricalRecord(historicalSearchResults[Number(historicalRecord.value)]);
+  selectHistoricalRecord(historicalRecord.value === "" ? null : historicalSearchResults[Number(historicalRecord.value)]);
 });
 document.getElementById("historical-test-point").addEventListener("click", () => {
   historicalTestUsesEpicenter = !historicalTestUsesEpicenter;
