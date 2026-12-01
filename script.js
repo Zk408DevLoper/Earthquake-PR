@@ -115,7 +115,7 @@ const VIEW_TITLES = {
   "home-view": "Home",
   "timeline-view": "Earthquake Timeline",
   "event-details-view": "Earthquake details",
-  "map-view": "Earthquake Monitor",
+  "map-view": "Map",
   "menu-view": "Menu",
   "about-view": "About"
 };
@@ -419,7 +419,7 @@ async function ensureCountry(latitude, longitude) {
   const cached = readCachedCountry();
   if (cached && calculateDistance(cached.lookupLatitude, cached.lookupLongitude, latitude, longitude) < COUNTRY_RECHECK_KM) {
     userCountry = cached;
-    renderCountryEmergencyContacts();
+
     renderTimeline();
     loadEarthquakeData({ silent: true });
     return;
@@ -430,7 +430,7 @@ async function ensureCountry(latitude, longitude) {
     const found = await lookupCountry(latitude, longitude);
     if (found) {
       userCountry = found;
-      renderCountryEmergencyContacts();
+
       saveCachedCountry(found);
     } else {
       lastCountryLookupFailure = Date.now();
@@ -1278,7 +1278,7 @@ function switchView(viewId) {
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  elements.pageTitle.textContent = VIEW_TITLES[viewId] || "Earthquake Monitor";
+  elements.pageTitle.textContent = VIEW_TITLES[viewId] || "Home";
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (viewId === "map-view" && earthquakeMap) {
     window.setTimeout(() => earthquakeMap.invalidateSize(), 100);
@@ -1474,31 +1474,6 @@ async function loadLocalFrequency(force = false) {
 /* ---------- Emergency contacts: local storage only ---------- */
 
 // Only open the dialer. The app never places a call automatically.
-// Official emergency directories, checked 2026-11-09. Keep country codes ISO 3166-1.
-// Never assume that 112/911 is universal. Unknown countries get no guessed number.
-const EU_EMERGENCY_SOURCE = "https://digital-strategy.ec.europa.eu/en/policies/112";
-const EMERGENCY_DIRECTORY = {
-  PH: { name: "Philippines", source: "https://ehotlines.e.gov.ph/", contacts: [{ name: "National emergency hotline", phone: "911" }] },
-  TW: { name: "Taiwan", source: "https://www.nfa.gov.tw/cht/?code=list&ids=66", contacts: [{ name: "Fire and ambulance", phone: "119" }, { name: "Police", phone: "110" }] },
-  IN: { name: "India", source: "https://112.gov.in/", contacts: [{ name: "Emergency services", phone: "112" }] },
-  US: { name: "United States", source: "https://www.911.gov/calling-911/", contacts: [{ name: "Emergency services", phone: "911" }] },
-  GB: { name: "United Kingdom", source: "https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers", contacts: [{ name: "Emergency services", phone: "999" }] },
-  AU: { name: "Australia", source: "https://www.triplezero.gov.au/Documents/TripleZeroFactSheet.pdf", contacts: [{ name: "Police, fire and ambulance", phone: "000" }] },
-  NZ: { name: "New Zealand", source: "https://www.police.govt.nz/call-111", contacts: [{ name: "Police, fire and ambulance", phone: "111" }] }
-};
-for (const [code, name] of Object.entries({
-  AT: "Austria", BE: "Belgium", BG: "Bulgaria", HR: "Croatia", CY: "Cyprus", CZ: "Czechia",
-  DK: "Denmark", EE: "Estonia", FI: "Finland", FR: "France", DE: "Germany", GR: "Greece",
-  HU: "Hungary", IE: "Ireland", IT: "Italy", LV: "Latvia", LT: "Lithuania", LU: "Luxembourg",
-  MT: "Malta", NL: "Netherlands", PL: "Poland", PT: "Portugal", RO: "Romania", SK: "Slovakia",
-  SI: "Slovenia", ES: "Spain", SE: "Sweden"
-})) {
-  EMERGENCY_DIRECTORY[code] = { name, source: EU_EMERGENCY_SOURCE, contacts: [{ name: "Emergency services", phone: "112" }] };
-}
-
-// An in-session override handles travel, border areas, or unavailable geolocation.
-let emergencyCountryOverride = "";
-
 /** Display-only label plus an explicit, accessible dialer action. */
 function createContactRow(contact) {
   const row = document.createElement("div");
@@ -1519,47 +1494,6 @@ function createContactRow(contact) {
   row.append(label, call);
   return row;
 }
-
-function renderCountryEmergencyContacts() {
-  const list = document.getElementById("country-emergency-list");
-  if (!list) return;
-  list.replaceChildren();
-  const detectedCode = userCountry?.code?.toUpperCase() || "";
-  const code = emergencyCountryOverride || detectedCode;
-  const entry = EMERGENCY_DIRECTORY[code];
-  const status = document.getElementById("emergency-country-status");
-  const source = document.getElementById("emergency-country-source");
-  source.hidden = !entry;
-  if (!entry) {
-    status.textContent = code
-      ? `No verified preset available for ${userCountry?.name || code}. Add a verified local number below, or choose your country.`
-      : "Country not detected. Choose your country below to load verified emergency numbers.";
-    source.removeAttribute("href");
-    return;
-  }
-  status.textContent = `${entry.name} · ${emergencyCountryOverride ? "Selected manually" : "Detected from location"}. Confirm this is your current country before calling.`;
-  source.href = entry.source;
-  source.textContent = "Official number reference · checked Nov 9, 2026";
-  entry.contacts.forEach(contact => list.append(createContactRow(contact)));
-}
-
-function initializeEmergencyCountryPicker() {
-  const picker = document.getElementById("emergency-country-select");
-  Object.entries(EMERGENCY_DIRECTORY)
-    .sort((a, b) => a[1].name.localeCompare(b[1].name))
-    .forEach(([code, entry]) => {
-      const option = document.createElement("option");
-      option.value = code;
-      option.textContent = entry.name;
-      picker.append(option);
-    });
-  picker.addEventListener("change", () => {
-    emergencyCountryOverride = picker.value;
-    renderCountryEmergencyContacts();
-  });
-  renderCountryEmergencyContacts();
-}
-
 
 let emergencyContacts = [];
 try {
@@ -1594,7 +1528,7 @@ document.getElementById("emergency-contact-form").addEventListener("submit", eve
 });
 document.getElementById("frequency-refresh").addEventListener("click", () => loadLocalFrequency(true));
 renderEmergencyContacts();
-initializeEmergencyCountryPicker();
+
 
 /* ---------- Text interaction ---------- */
 
@@ -1633,8 +1567,8 @@ function renderHistoricalTest() {
   const card = document.getElementById("historical-test-card");
   card.hidden = !historicalTestEvent;
   document.getElementById("historical-test-status").textContent = historicalTestEvent
-    ? "Historical preview only. Live alerts and report counts are unchanged."
-    : "Load a real EMSC report to check the strong-shaking threshold.";
+    ? "Historical test record from EMSC."
+    : "Load an example EMSC record to preview the Android notification threshold.";
   if (!historicalTestEvent) return;
 
   updateHistoricalTestMetrics();
@@ -1649,58 +1583,96 @@ function renderHistoricalTest() {
     result.textContent = "Allow location access, or use the epicenter test point below.";
     result.dataset.threshold = "unknown";
   } else {
-    const crossed = meetsDangerThreshold(intensity);
-    // Display two decimals while comparing the original, unrounded intensity.
-    result.textContent = `${locationLabel}: estimated intensity ${intensity.toFixed(2)} · Threshold ≥ ${DANGER_INTENSITY} · ${crossed ? "Threshold crossed" : "Below threshold"}. Distance: ${distance.toFixed(1)} km.`;
+    const crossed = intensity >= MILD_INTENSITY;
+    result.textContent = `${locationLabel}: estimated intensity ${intensity.toFixed(3)} · Android threshold ≥ ${MILD_INTENSITY.toFixed(1)} · ${crossed ? "Notification expected" : "Below threshold"}. Distance: ${distance.toFixed(1)} km.`;
     result.dataset.threshold = crossed ? "crossed" : "below";
   }
   document.getElementById("historical-test-point").textContent = historicalTestUsesEpicenter
     ? "Use my GPS location" : "Use epicenter as test point";
 }
 
-async function loadHistoricalTest() {
+const historicalDate = document.getElementById("historical-date");
+const historicalRecord = document.getElementById("historical-record");
+const historicalRecordPicker = document.getElementById("historical-record-picker");
+let historicalSearchResults = [];
+historicalDate.max = new Date().toISOString().slice(0, 10);
+
+function selectHistoricalRecord(event) {
+  historicalTestEvent = { ...event, isHistoricalTest: true };
+  historicalTestUsesEpicenter = false;
+  if (historicalTestMapMarker) {
+    historicalTestMapMarker.remove();
+    historicalTestMapMarker = null;
+  }
+  renderHistoricalTest();
+}
+
+async function loadHistoricalTest(example = false) {
   if (historicalTestLoading) return;
+  const date = example ? "2022-07-27" : historicalDate.value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const start = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(start.getTime()) || start.getTime() > Date.now()) return;
+  const end = new Date(start.getTime() + 86400000).toISOString().slice(0, 19);
+  const exampleButton = document.getElementById("load-historical-test");
+  const searchButton = document.getElementById("historical-date-search");
   historicalTestLoading = true;
-  const button = document.getElementById("load-historical-test");
-  button.disabled = true;
+  exampleButton.disabled = searchButton.disabled = true;
   const status = document.getElementById("historical-test-status");
-  status.textContent = "Loading the July 27, 2022 Luzon report from EMSC…";
+  status.textContent = `Loading EMSC reports for ${date} (UTC)…`;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
   try {
-    // Query the verified date/region, then select the exact returned catalogue ID.
-    // The service's eventid parameter does not accept this historical GeoJSON ID.
+    const bounds = example
+      ? { minlatitude: "15", maxlatitude: "20", minlongitude: "118", maxlongitude: "123" }
+      : { minlatitude: "4", maxlatitude: "22", minlongitude: "116", maxlongitude: "128" };
     const parameters = new URLSearchParams({
-      format: "json", starttime: "2022-07-27T00:00:00", endtime: "2022-07-28T00:00:00",
-      minlatitude: "15", maxlatitude: "20", minlongitude: "118", maxlongitude: "123",
-      minmagnitude: "6", limit: "10"
+      format: "json", starttime: date + "T00:00:00", endtime: end,
+      ...bounds, orderby: "magnitude", limit: "100"
     });
     const response = await fetch(`${EARTHQUAKE_API_BASE}?${parameters}`, {
       signal: controller.signal,
       headers: { Accept: "application/json" }
     });
-    if (!response.ok || response.status === 204) throw new Error("Historical report unavailable");
-    const data = await response.json();
-    const feature = Array.isArray(data.features)
-      ? data.features.find(item => String(item.id) === "20220727_0000002") : null;
-    const event = feature ? eventFromFeature(feature, 0) : null;
-    if (!event || !Number.isFinite(event.magnitude) || !Number.isFinite(getEventTimeMs(event))) {
-      throw new Error("Invalid historical report");
+    if (!response.ok) throw new Error("Historical reports unavailable");
+    const data = response.status === 204 ? {} : await response.json();
+    const events = (Array.isArray(data.features) ? data.features : [])
+      .map(eventFromFeature)
+      .filter(event => event && Number.isFinite(event.magnitude) && Number.isFinite(getEventTimeMs(event)));
+    if (example) {
+      const event = events.find(item => item.id === "20220727_0000002");
+      if (!event) throw new Error("Example report unavailable");
+      historicalRecordPicker.hidden = true;
+      selectHistoricalRecord(event);
+      return;
     }
-    historicalTestEvent = { ...event, isHistoricalTest: true };
-    historicalTestUsesEpicenter = false;
-    switchView("timeline-view");
-    renderHistoricalTest();
+    historicalSearchResults = events;
+    historicalRecord.replaceChildren(new Option("Choose a report…", ""));
+    events.forEach((event, index) => {
+      const time = new Date(event.time).toISOString().slice(11, 16);
+      historicalRecord.append(new Option(`${time} UTC · M ${event.magnitude.toFixed(1)} · ${event.location}`, index));
+    });
+    historicalRecordPicker.hidden = events.length === 0;
+    status.textContent = events.length
+      ? `${events.length} report(s) in and around the Philippines. Select one to replay.`
+      : "No EMSC reports found for that date in or around the Philippines.";
   } catch (error) {
-    status.textContent = "Could not load the EMSC historical report. Check your connection and try again.";
+    status.textContent = "Could not load historical reports. Check your connection and try again.";
   } finally {
     window.clearTimeout(timeout);
-    button.disabled = false;
+    exampleButton.disabled = searchButton.disabled = false;
     historicalTestLoading = false;
   }
 }
 
-document.getElementById("load-historical-test").addEventListener("click", loadHistoricalTest);
+document.getElementById("load-historical-test").addEventListener("click", () => loadHistoricalTest(true));
+document.getElementById("historical-date-form").addEventListener("submit", event => {
+  event.preventDefault();
+  loadHistoricalTest();
+});
+historicalRecord.addEventListener("change", () => {
+  if (historicalRecord.value !== "") selectHistoricalRecord(historicalSearchResults[Number(historicalRecord.value)]);
+});
 document.getElementById("historical-test-point").addEventListener("click", () => {
   historicalTestUsesEpicenter = !historicalTestUsesEpicenter;
   renderHistoricalTest();
@@ -1751,10 +1723,44 @@ function renderHomeSummary() {
 
 /* ---------- Startup and refresh lifecycle ---------- */
 
+const bridge = window.AndroidBridge;
+function enableAndroidControl(id, method, handler) {
+  const control = document.getElementById(id);
+  if (typeof bridge?.[method] !== "function") return;
+  control.hidden = false;
+  control.style.removeProperty("display");
+  control.addEventListener("click", handler);
+}
+enableAndroidControl("test-notification-button", "openResearchTest", () => bridge.openResearchTest("", ""));
+enableAndroidControl("historical-test-replay", "openResearchTest", () => {
+  if (!historicalTestEvent) return;
+  const latitude = historicalTestUsesEpicenter ? historicalTestEvent.latitude : userLatitude;
+  const longitude = historicalTestUsesEpicenter ? historicalTestEvent.longitude : userLongitude;
+  const point = latitude === null || longitude === null ? "" : `${latitude}, ${longitude}`;
+  bridge.openResearchTest(JSON.stringify(historicalTestEvent.feature), point);
+});
+enableAndroidControl("app-permissions-button", "openAppPermissions", () => bridge.openAppPermissions());
+enableAndroidControl("app-notifications-button", "openAlertSettings", () => bridge.openAlertSettings());
+
+function updateOfflineMessage() {
+  document.getElementById("offline-message").hidden = navigator.onLine;
+}
+window.addEventListener("offline", updateOfflineMessage);
+window.addEventListener("online", () => {
+  updateOfflineMessage();
+  loadEarthquakeData();
+});
+document.getElementById("offline-retry").addEventListener("click", () => {
+  if (navigator.onLine) loadEarthquakeData();
+  else showToast("Turn Wi-Fi or mobile data back on, then try again.");
+});
+updateOfflineMessage();
+
 // Run after all state declarations and handlers have been initialized.
 loadSavedTheme();
 renderHomeSummary();
 initializeMap();
+switchView("home-view");
 renderTimeline();
 loadEarthquakeData();
 startLocationWatch();
@@ -1789,12 +1795,3 @@ window.addEventListener("resize", () => {
 window.addEventListener("error", event => {
   console.error("Website runtime error:", event.message, event.filename, event.lineno);
 });
-
-
-
-
-
-
-
-
-

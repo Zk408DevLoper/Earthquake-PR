@@ -25,15 +25,16 @@
     })();
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="icon" type="image/jpeg" href="earthquake-logo.jpg">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <img class="brand-mark" src="earthquake-logo.jpg" width="44" height="44" alt="">
       <div class="brand-copy">
-        <span class="eyebrow">EARTHQUAKE ALERT</span>
-        <h1 id="page-title">Earthquake Monitor</h1>
+        <h1>Earthquake Monitor</h1>
+        <span id="page-title">Home</span>
       </div>
     </header>
 
@@ -42,9 +43,15 @@
       <span class="updated-label" id="last-updated">Waiting for update</span>
     </div>
 
+    <section id="offline-message" class="offline-message" aria-labelledby="offline-title" hidden>
+      <h2 id="offline-title">No internet connection</h2>
+      <p>Earthquake Monitor needs to connect to its website to load the page. Turn Wi-Fi or mobile data back on, then try again.</p>
+      <button type="button" class="primary-button" id="offline-retry">Try again</button>
+    </section>
+
     <!-- Each .view is a page. switchView() controls visibility and navigation. -->
     <main class="main-content">
-      <section class="view active" id="map-view" aria-label="Earthquake map">
+      <section class="view" id="map-view" aria-label="Earthquake map">
         <div class="map-heading-row">
           <div>
             <p class="section-kicker">Recent reports</p>
@@ -60,7 +67,7 @@
           <div id="earthquake-map" role="application" aria-label="Map showing earthquake locations"></div>
           <div class="map-gradient" aria-hidden="true"></div>
           <div class="map-overlay-top">
-            <div class="map-chip"><span class="pulse-dot"></span> Map</div>
+            
             <div class="map-chip map-count"><span id="event-count">0</span> events</div>
           </div>
           <div class="map-legend" aria-label="Magnitude legend">
@@ -111,8 +118,17 @@
         <!-- Isolated test fixture: never mixed with the live timeline dataset. -->
         <section class="info-panel historical-test-panel" aria-labelledby="historical-test-heading">
           <h3 id="historical-test-heading">Test with a past earthquake</h3>
-          <p id="historical-test-status" role="status">Load a real EMSC report to check the strong-shaking threshold.</p>
+          <p id="historical-test-status" role="status">Load an example EMSC record to preview the Android notification threshold.</p>
           <button id="load-historical-test" type="button" class="secondary-button">Load 2022 Luzon earthquake</button>
+          <form id="historical-date-form" class="historical-date-form">
+            <label for="historical-date">Find a report by date (UTC)</label>
+            <input id="historical-date" type="date" required>
+            <button id="historical-date-search" class="secondary-button" type="submit">Find reports</button>
+          </form>
+          <div id="historical-record-picker" hidden>
+            <label for="historical-record">Select an EMSC report</label>
+            <select id="historical-record"></select>
+          </div>
           <article id="historical-test-card" hidden>
             <h4 id="historical-test-title"></h4>
             <p id="historical-test-time"></p>
@@ -120,9 +136,10 @@
             <div class="historical-test-actions">
               <button id="historical-test-details" class="primary-button" type="button">Earthquake details</button>
               <button id="historical-test-point" class="secondary-button" type="button">Use epicenter as test point</button>
+              <button id="historical-test-replay" class="secondary-button" type="button" hidden>Replay on Android</button>
               <button id="historical-test-remove" class="text-button" type="button">Remove test</button>
             </div>
-            <p class="data-note">Uses the same intensity formula and ≥ 5 threshold as the website banner. The epicenter option only changes this preview. This does not test Android background notifications.</p>
+            <p class="data-note">Android sends a post-event notification at an estimated intensity of 2.0 or higher. The map’s strong-shaking banner uses 5.0. Use Replay on Android to check notification delivery.</p>
           </article>
         </section>
         <div class="timeline-toolbar">
@@ -156,7 +173,7 @@
       </section>
 
       <!-- Home summarizes current catalogue data; historical tests stay in Timeline. -->
-      <section class="view" id="home-view" aria-label="Home summary">
+      <section class="view active" id="home-view" aria-label="Home summary">
         <div class="page-intro"><h2>Near you</h2><p>Recent earthquakes and local shaking estimates.</p></div>
 
         <section class="home-place" aria-labelledby="home-place-heading">
@@ -192,23 +209,22 @@
 
       <section class="view" id="menu-view" aria-label="Application menu">
         <div class="page-intro">
-          <p class="section-kicker">PREFERENCES</p>
           <h2>Menu</h2>
           <p>Contacts, appearance and data sources.</p>
         </div>
 <section class="settings-panel" aria-labelledby="emergency-title">
 <h3 id="emergency-title">Emergency contacts</h3>
-<p class="settings-hint">Country emergency numbers appear below. Your personal contacts are saved on this device. Use Call to open the dialer.</p>
+<p class="settings-hint">Philippines</p>
 <div class="country-emergency-block">
-  <h4>Local emergency services</h4>
-  <p id="emergency-country-status" role="status">Detecting your country…</p>
-  <label for="emergency-country-select">Country for emergency numbers</label>
-  <select id="emergency-country-select"><option value="">Use detected country</option></select>
-  <div id="country-emergency-list"></div>
-  <a id="emergency-country-source" target="_blank" rel="noopener noreferrer" hidden>Official reference</a>
-  <p class="data-note">Call opens your phone dialer. Emergency numbers are for use in the displayed country. Only call emergency services for a real emergency.</p>
+  <div class="contact-row">
+    <div class="contact-label"><span>Unified emergency hotline</span><small>911</small></div>
+    <a class="contact-call primary-button" href="tel:911" aria-label="Call the Philippines emergency hotline on 911">Call</a>
+  </div>
+  <a href="https://ncr.dilg.gov.ph/dilg-leads-nationwide-campaign-for-unified-911-emergency-hotline/" target="_blank" rel="noopener noreferrer">DILG reference</a>
+  <p class="data-note">For real emergencies in the Philippines. Call opens your phone dialer.</p>
 </div>
 <h4 class="saved-contacts-heading">Your saved contacts</h4>
+<p class="settings-hint">These contacts are saved on this device.</p>
 <div id="emergency-contact-list"></div>
 <form id="emergency-contact-form">
 <label for="contact-name">Contact name</label><input id="contact-name" maxlength="80" required autocomplete="name">
@@ -216,12 +232,12 @@
 <button class="primary-button" type="submit">Add contact</button>
 </form></section>
 
-        <!-- Only shown inside the Android app. Remove after testing. -->
+        <!-- The updated Android app exposes the research replay dialog. -->
         <button class="menu-row" id="test-notification-button" type="button" style="display:none">
           <span class="menu-row-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
           </span>
-          <span><strong>Test notification</strong><small>Send a test alert</small></span>
+          <span><strong>Research notification test</strong><small>Replay an EMSC record at a chosen location</small></span>
           <span class="menu-chevron">›</span>
         </button>
 
@@ -237,10 +253,14 @@
         <!-- Keep permission purposes visible independently of Android dialogs. -->
         <section class="settings-panel permissions-panel" aria-labelledby="permissions-heading">
           <h3 id="permissions-heading">Permissions &amp; privacy</h3>
-          <p class="settings-hint">You control access in Android Settings → Apps → Earthquake Monitor → Permissions.</p>
+          <p class="settings-hint">Manage location, notifications, and how alerts appear on your phone.</p>
+          <div class="app-settings-actions">
+            <button id="app-permissions-button" class="secondary-button" type="button" hidden>App permissions</button>
+            <button id="app-notifications-button" class="secondary-button" type="button" hidden>Alert settings</button>
+          </div>
           <dl class="permission-list">
             <div><dt>Location</dt><dd>Shows your position, nearby reports and estimated shaking. Approximate location works; precise location improves distance estimates. Without access, location-based features are unavailable.</dd></div>
-            <div><dt>Notifications</dt><dd>Displays reported-earthquake alerts. You can deny or disable notifications; the website can still be used.</dd></div>
+            <div><dt>Notifications</dt><dd>Displays post-event alerts in the notification tray. Android can show them as a banner while you use another app if pop-up notifications are enabled for Earthquake Alerts.</dd></div>
             <div><dt>Monitoring service</dt><dd>The Android app uses location while its foreground monitoring service runs, including when the screen is closed. Android provides service controls and a monitoring notification, subject to notification settings. Stop the app through Android’s active-app controls to end monitoring.</dd></div>
             <div><dt>Internet &amp; external services</dt><dd>Loads earthquake reports, maps and place labels. Location is used in requests to EMSC, OpenStreetMap Nominatim and Android’s geocoding provider; map tile requests reveal the viewed area to map providers.</dd></div>
             <div><dt>Emergency contacts</dt><dd>Names and numbers you enter stay in this app’s local website storage. We do not request access to your phone’s address book. Tapping a number opens the dialer; you choose whether to call.</dd></div>
@@ -253,37 +273,38 @@
 
       <section class="view" id="about-view" aria-label="About">
         <div class="page-intro">
-          <p class="section-kicker">ABOUT</p>
           <h2>About Earthquake Monitor</h2>
-          <p>Shows recent earthquakes in your country, finds the closest one to you, and sends an alert when a new earthquake is reported nearby.</p>
+          <p>A research prototype that helps you stay informed about reported earthquakes and understand what they may mean for your location. Alerts arrive after an earthquake has been reported.</p>
         </div>
 
         <section class="about-card">
-          <p class="section-kicker">THE TEAM</p>
+          <h3>What the app does</h3>
+          <ul class="objectives-list">
+            <li>Show recent EMSC earthquake reports on a map and timeline.</li>
+            <li>Calculate how far a reported earthquake occurred from your location and estimate local shaking.</li>
+            <li>Notify Android users when a newly reported earthquake reaches an estimated intensity of 2.0 or higher at their location.</li>
+          </ul>
+        </section>
+        <section class="about-card">
           <h3>Made by</h3>
           <!-- Replace the names and roles below. Copy a whole <li> block to add more people. -->
            <ul class="member-list">
             <li class="member-card">
-              <span class="member-avatar">1</span>
               <span class="member-info"><strong>Juan Miguel Galora</strong><small>Research Leader</small></span>
             </li>
             <li class="member-card">
-              <span class="member-avatar">2</span>
               <span class="member-info"><strong>Carl Manuel Jorge</strong><small>Research Colleague</small></span>
             </li>
             <li class="member-card">
-              <span class="member-avatar">3</span>
               <span class="member-info"><strong>Rianna Camille Mendoza</strong><small>Research Colleague</small></span>
             </li>
             <li class="member-card">
-              <span class="member-avatar">4</span>
               <span class="member-info"><strong>Rimes Lander Policarpio</strong><small>Research Co-Leader</small></span>
             </li>
           </ul>
         </section>
 
         <section class="about-card">
-          <p class="section-kicker">APP INFO</p>
           <h3>Details</h3>
           <dl class="info-list">
             <div><dt>Version</dt><dd>3.1</dd></div>
@@ -297,13 +318,13 @@
     </main>
 
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button class="nav-item" type="button" data-view="home-view" aria-label="Home">
+      <button class="nav-item active" type="button" data-view="home-view" aria-label="Home" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg><span>Home</span>
       </button>
       <button class="nav-item" type="button" data-view="timeline-view" aria-label="Timeline">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5 10.5 15 16 9"/></svg><span>Timeline</span>
       </button>
-      <button class="nav-item active" type="button" data-view="map-view" aria-label="Map">
+      <button class="nav-item" type="button" data-view="map-view" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/></svg><span>Map</span>
       </button>
       <button class="nav-item" type="button" data-view="menu-view" aria-label="Menu">
@@ -318,44 +339,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    // Show any script problem in the status bar so it is visible inside the app.
-    function showStartupProblem(message) {
-      var el = document.getElementById("connection-status");
-      if (el) el.textContent = message;
-    }
-    window.addEventListener("error", function (e) {
-      var file = (e.filename || "").split("/").pop().split("?")[0];
-      showStartupProblem("Script error: " + e.message + " (" + file + " line " + e.lineno + ")");
-    });
-
-    // Test notification button: only works inside the Android app.
-    (function () {
-      var button = document.getElementById("test-notification-button");
-      if (button && window.AndroidBridge && typeof window.AndroidBridge.goHomeAndTest === "function") {
-        button.style.display = "flex";
-        button.addEventListener("click", function () {
-          window.AndroidBridge.goHomeAndTest();
-        });
-      }
-    })();
-
-    // Load script.js with a changing URL so the WebView can never use a stale copy.
-    (function () {
-      var s = document.createElement("script");
-      s.src = "script.js?t=" + Date.now();
-      s.onerror = function () { showStartupProblem("Could not load script.js"); };
-      document.body.appendChild(s);
-    })();
-  </script>
+  <script defer src="script.js?v=15"></script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
