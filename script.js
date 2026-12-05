@@ -354,30 +354,7 @@ function buildEarthquakeRequest() {
     starttime: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 19)
   });
 
-  let scope = "global";
-
-  if (hasLocation) {
-    if (userCountry && Array.isArray(userCountry.bbox)) {
-      const south = userCountry.bbox[0];
-      const north = userCountry.bbox[1];
-      const west = userCountry.bbox[2];
-      const east = userCountry.bbox[3];
-      const pad = COUNTRY_BBOX_PADDING_DEGREES;
-
-      parameters.set("minlatitude", Math.max(-90, south - pad).toFixed(4));
-      parameters.set("maxlatitude", Math.min(90, north + pad).toFixed(4));
-      parameters.set("minlongitude", Math.max(-180, west - pad).toFixed(4));
-      parameters.set("maxlongitude", Math.min(180, east + pad).toFixed(4));
-      scope = "country";
-    } else {
-      parameters.set("latitude", userLatitude.toFixed(6));
-      parameters.set("longitude", userLongitude.toFixed(6));
-      parameters.set("maxradius", (FALLBACK_RADIUS_KM / 111.195).toFixed(4));
-      scope = "radius";
-    }
-  }
-
-  return { url: `${EARTHQUAKE_API_BASE}?${parameters.toString()}`, scope };
+  return { url: `${EARTHQUAKE_API_BASE}?${parameters.toString()}`, scope: "phivolcs" };
 }
 
 /* ---------- Country lookup ---------- */
@@ -969,34 +946,21 @@ function renderNearestEarthquake() {
 function updateTimelineHeading() {
   if (!elements.timelineDescription) return;
 
-  if (userLatitude === null || userLongitude === null) {
-    elements.timelineDescription.textContent = "Waiting for your location to show earthquakes in your country.";
-  } else if (userCountry) {
-    elements.timelineDescription.textContent = `Latest earthquakes in ${userCountry.name} from the last ${TIMELINE_DAYS} days, newest first. Updates automatically.`;
-  } else {
-    elements.timelineDescription.textContent = `Latest earthquakes within ${FALLBACK_RADIUS_KM} km of you from the last ${TIMELINE_DAYS} days, newest first. Updates automatically.`;
-  }
+  elements.timelineDescription.textContent =
+    `Latest PHIVOLCS reports, including offshore events, newest first. Updates automatically.`;
 }
 
 function renderTimeline() {
   updateTimelineHeading();
   renderHistoricalTest();
 
-  const hasLocation = userLatitude !== null && userLongitude !== null;
-  if (!hasLocation || eventsScope === "global") {
-    const message = hasLocation ? "Finding your country…" : "Waiting for your location…";
-    elements.timelineCount.textContent = "0 events";
-    elements.earthquakeList.innerHTML = `<div class="empty-state">${message}</div>`;
-    return;
-  }
-
   // Newest first.
   const list = earthquakeEvents.filter(event => event.inCountry).sort((a, b) => (getEventTimeMs(b) || 0) - (getEventTimeMs(a) || 0));
 
   elements.timelineCount.textContent = `${list.length} event${list.length === 1 ? "" : "s"}`;
   if (!list.length) {
-    const area = userCountry ? userCountry.name : "your area";
-    elements.earthquakeList.innerHTML = `<div class="empty-state">No earthquakes reported in ${escapeHtml(area)} in the last ${TIMELINE_DAYS} days.</div>`;
+
+    elements.earthquakeList.innerHTML = `<div class="empty-state">No recent PHIVOLCS earthquake reports available.</div>`;
     return;
   }
 
