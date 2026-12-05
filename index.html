@@ -118,7 +118,7 @@
         <!-- Isolated test fixture: never mixed with the live timeline dataset. -->
         <section class="info-panel historical-test-panel" aria-labelledby="historical-test-heading">
           <h3 id="historical-test-heading">Test with a past earthquake</h3>
-          <p id="historical-test-status" role="status">Load an example EMSC record to preview the Android notification threshold.</p>
+          <p id="historical-test-status" role="status">Load an example PHIVOLCS record to preview the Android notification threshold.</p>
           <button id="load-historical-test" type="button" class="secondary-button">Load 2022 Luzon earthquake</button>
           <form id="historical-date-form" class="historical-date-form">
             <label for="historical-date">Find a report by date (UTC)</label>
@@ -126,7 +126,7 @@
             <button id="historical-date-search" class="secondary-button" type="submit">Find reports</button>
           </form>
           <div id="historical-record-picker" hidden>
-            <label for="historical-record">Select an EMSC report</label>
+            <label for="historical-record">Select an PHIVOLCS report</label>
             <select id="historical-record"></select>
           </div>
           <article id="historical-test-card" hidden>
@@ -157,15 +157,15 @@
         </div>
         <!-- Separate the reported magnitude from shaking estimated at the user. -->
         <div class="report-summary">
-          <div class="report-magnitude"><span>Magnitude</span><strong id="report-magnitude">—</strong><small>Reported by EMSC</small></div>
+          <div class="report-magnitude"><span>Magnitude</span><strong id="report-magnitude">—</strong><small>Reported by PHIVOLCS</small></div>
           <div class="report-context"><span id="report-kind">Earthquake report</span><p id="report-time"></p></div>
         </div>
         <section class="report-shaking" aria-labelledby="report-shaking-heading">
           <div class="report-shaking-heading"><h3 id="report-shaking-heading">Estimated shaking near you</h3><span id="report-threshold"></span></div>
           <div class="report-shaking-value"><strong id="report-intensity">—</strong><p id="report-shaking-description"></p></div>
-          <p id="report-depth-method" class="data-note">IPE uses EMSC reported depth when available, otherwise a 10 km fallback. Not measured shaking.</p>
+          <p id="report-depth-method" class="data-note">IPE uses PHIVOLCS reported depth when available, otherwise a 10 km fallback. Not measured shaking.</p>
         </section>
-        <p class="data-note">Method adapted from <a href="https://www.nature.com/articles/s41598-024-55279-z" target="_blank" rel="noopener noreferrer">Finazzi et al. (2024)</a>. EMSC catalogue monitoring does not reproduce EQN smartphone detection or early-warning timing.</p>
+        <p class="data-note">Method adapted from <a href="https://www.nature.com/articles/s41598-024-55279-z" target="_blank" rel="noopener noreferrer">Finazzi et al. (2024)</a>. PHIVOLCS catalogue monitoring does not reproduce EQN smartphone detection or early-warning timing.</p>
         <h3 class="report-section-title">Report information</h3>
         <dl id="event-details-fields" class="event-details-fields"></dl>
         <p class="data-note">Details reflect the report when opened. Estimated shaking is not a measurement. Reports may be revised.</p>
@@ -195,7 +195,7 @@
         </section>
 
         <section class="info-panel home-frequency" aria-labelledby="frequency-title">
-          <div class="home-section-heading"><div><h3 id="frequency-title">Earthquakes nearby</h3><span>Within 100 km · EMSC reports</span></div><button id="frequency-refresh" type="button" class="text-button">Refresh</button></div>
+          <div class="home-section-heading"><div><h3 id="frequency-title">Earthquakes nearby</h3><span>Within 100 km · PHIVOLCS reports</span></div><button id="frequency-refresh" type="button" class="text-button">Refresh</button></div>
           <p id="frequency-counts" role="status"></p>
           <p id="frequency-status">Allow location access to see nearby counts.</p>
         </section>
@@ -237,7 +237,7 @@
           <span class="menu-row-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
           </span>
-          <span><strong>Research notification test</strong><small>Replay an EMSC record at a chosen location</small></span>
+          <span><strong>Research notification test</strong><small>Replay an PHIVOLCS record at a chosen location</small></span>
           <span class="menu-chevron">›</span>
         </button>
 
@@ -262,13 +262,13 @@
             <div><dt>Location</dt><dd>Shows your position, nearby reports and estimated shaking. Approximate location works; precise location improves distance estimates. Without access, location-based features are unavailable.</dd></div>
             <div><dt>Notifications</dt><dd>Displays post-event alerts in the notification tray. Android can show them as a banner while you use another app if pop-up notifications are enabled for Earthquake Alerts.</dd></div>
             <div><dt>Monitoring service</dt><dd>The Android app uses location while its foreground monitoring service runs, including when the screen is closed. Android provides service controls and a monitoring notification, subject to notification settings. Stop the app through Android’s active-app controls to end monitoring.</dd></div>
-            <div><dt>Internet &amp; external services</dt><dd>Loads earthquake reports, maps and place labels. Location is used in requests to EMSC, OpenStreetMap Nominatim and Android’s geocoding provider; map tile requests reveal the viewed area to map providers.</dd></div>
+            <div><dt>Internet &amp; external services</dt><dd>Loads earthquake reports, maps and place labels. Location is used in requests to PHIVOLCS, OpenStreetMap Nominatim and Android’s geocoding provider; map tile requests reveal the viewed area to map providers.</dd></div>
             <div><dt>Emergency contacts</dt><dd>Names and numbers you enter stay in this app’s local website storage. We do not request access to your phone’s address book. Tapping a number opens the dialer; you choose whether to call.</dd></div>
           </dl>
           <p class="data-note">No camera, microphone, address-book, SMS, direct-call or “Allow all the time” location permission is requested by the app’s manifest. Android backup settings may include local app data. Clearing app storage removes saved preferences and contacts.</p>
         </section>
 
-        <div class="source-panel"><p class="section-kicker">DATA SOURCE</p><h3>SeismicPortal / EMSC data service</h3><p>Displayed events depend on the records returned by the service and may be delayed or incomplete.</p></div>
+        <div class="source-panel"><p class="section-kicker">DATA SOURCE</p><h3>PHIVOLCS Earthquake Bulletins</h3><p>Displayed events depend on the records returned by the service and may be delayed or incomplete.</p></div>
       </section>
 
       <section class="view" id="about-view" aria-label="About">
@@ -280,7 +280,7 @@
         <section class="about-card">
           <h3>What the app does</h3>
           <ul class="objectives-list">
-            <li>Show recent EMSC earthquake reports on a map and timeline.</li>
+            <li>Show recent PHIVOLCS earthquake reports on a map and timeline.</li>
             <li>Calculate how far a reported earthquake occurred from your location and estimate local shaking.</li>
             <li>Notify Android users when a newly reported earthquake reaches an estimated intensity of 2.0 or higher at their location.</li>
           </ul>
@@ -308,7 +308,7 @@
           <h3>Details</h3>
           <dl class="info-list">
             <div><dt>Version</dt><dd>3.1</dd></div>
-            <div><dt>Earthquake data</dt><dd>SeismicPortal / EMSC</dd></div>
+            <div><dt>Earthquake data</dt><dd>PHIVOLCS Earthquake Bulletins</dd></div>
             <div><dt>Country lookup</dt><dd>OpenStreetMap Nominatim</dd></div>
             <div><dt>Map</dt><dd>Leaflet, OpenStreetMap, CARTO</dd></div>
           </dl>
@@ -339,6 +339,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script defer src="script.js?v=16"></script>
+  <script defer src="script.js?v=phivolcs1"></script>
 </body>
 </html>

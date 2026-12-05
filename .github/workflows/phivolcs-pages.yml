@@ -1,0 +1,57 @@
+name: Publish PHIVOLCS earthquake dashboard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  push:
+    branches: [main, phivolcs-pages]
+    paths:
+      - '.github/workflows/phivolcs-pages.yml'
+      - 'tools/phivolcs/**'
+      - '*.html'
+      - '*.css'
+      - '*.js'
+      - '*.jpg'
+      - '*.png'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'beautifulsoup4>=4.13,<5'
+      - run: |
+          mkdir -p _site
+          git archive HEAD | tar -x -C _site
+          rm -rf _site/.github _site/tools
+          curl --fail --silent --show-error --retry 2 https://crt.r2m04.amazontrust.com/r2m04.cer -o "$RUNNER_TEMP/phivolcs-ca.der"
+          cp /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-ca.pem"
+          openssl x509 -inform DER -in "$RUNNER_TEMP/phivolcs-ca.der" >> "$RUNNER_TEMP/phivolcs-ca.pem"
+          SSL_CERT_FILE="$RUNNER_TEMP/phivolcs-ca.pem" python tools/phivolcs/snapshot.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: snapshot
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
