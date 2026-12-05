@@ -1738,7 +1738,14 @@ function enableAndroidControl(id, method, handler) {
   control.style.removeProperty("display");
   control.addEventListener("click", handler);
 }
-enableAndroidControl("test-notification-button", "openResearchTest", () => bridge.openResearchTest("", ""));
+if (typeof bridge?.openResearchTest === "function") {
+  enableAndroidControl("test-notification-button", "openResearchTest", () => bridge.openResearchTest("", ""));
+} else if (typeof bridge?.goHomeAndTest === "function") {
+  const testButton = document.getElementById("test-notification-button");
+  testButton.querySelector("strong").textContent = "Test notification";
+  testButton.querySelector("small").textContent = "Show a sample earthquake notification";
+  enableAndroidControl("test-notification-button", "goHomeAndTest", () => bridge.goHomeAndTest());
+}
 enableAndroidControl("historical-test-replay", "openResearchTest", () => {
   if (!historicalTestEvent) return;
   const latitude = historicalTestUsesEpicenter ? historicalTestEvent.latitude : userLatitude;
