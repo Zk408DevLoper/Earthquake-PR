@@ -30,15 +30,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Inspect PHIVOLCS certificate chain
-        run: |
-          openssl s_client -connect earthquake.phivolcs.dost.gov.ph:443 -servername earthquake.phivolcs.dost.gov.ph -showcerts </dev/null 2>/dev/null | openssl x509 -noout -issuer -ext authorityInfoAccess
       - run: python -m pip install 'beautifulsoup4>=4.13,<5'
       - run: |
           mkdir -p _site
           git archive HEAD | tar -x -C _site
           rm -rf _site/.github _site/tools
-          python tools/phivolcs/snapshot.py
+          curl --fail --silent --show-error --retry 2 https://crt.r2m04.amazontrust.com/r2m04.cer -o "$RUNNER_TEMP/phivolcs-ca.der"
+          cp /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-ca.pem"
+          openssl x509 -inform DER -in "$RUNNER_TEMP/phivolcs-ca.der" >> "$RUNNER_TEMP/phivolcs-ca.pem"
+          SSL_CERT_FILE="$RUNNER_TEMP/phivolcs-ca.pem" python tools/phivolcs/snapshot.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
