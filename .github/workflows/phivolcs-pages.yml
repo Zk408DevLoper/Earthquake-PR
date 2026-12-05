@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: '2-57/5 * * * *'
   push:
-    branches: [main]
+    branches: [main, phivolcs-pages]
     paths:
       - '.github/workflows/phivolcs-pages.yml'
       - 'tools/phivolcs/**'
@@ -40,6 +40,7 @@ jobs:
         with:
           path: _site
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: snapshot
     runs-on: ubuntu-latest
     permissions:
