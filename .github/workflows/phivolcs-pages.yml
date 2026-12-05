@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Inspect PHIVOLCS certificate chain
+        run: |
+          openssl s_client -connect earthquake.phivolcs.dost.gov.ph:443 -servername earthquake.phivolcs.dost.gov.ph -showcerts </dev/null 2>/dev/null | openssl x509 -noout -issuer -ext authorityInfoAccess
       - run: python -m pip install 'beautifulsoup4>=4.13,<5'
       - run: |
           mkdir -p _site
