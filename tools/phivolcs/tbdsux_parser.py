@@ -59,12 +59,15 @@ def table_contents_parser(table_rows, table_headers):
     for j in table_rows:
         edata_arr = {}
 
-        for index, k in enumerate(j.find_all("td")):
-            edata_arr[table_headers[index]] = k.get_text().strip()
+        cells = j.find_all("td", recursive=False)
+        if len(cells) != len(table_headers) - 1:
+            continue
+        for index, cell in enumerate(cells):
+            edata_arr[table_headers[index]] = cell.get_text().strip()
 
-        if j.find("a"):
+        if j.find("a", href=True):
             edata_arr["Link"] = urljoin(
-                MAIN_URL, j.find("a")["href"].replace("..", "").replace("\\", "/")
+                MAIN_URL, j.find("a", href=True)["href"].replace("..", "").replace("\\", "/")
             )
 
         edatas.append(edata_arr)
