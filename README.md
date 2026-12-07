@@ -24,13 +24,10 @@ Timeline buttons call `selectEarthquake(eventId)` to render the details page. It
 
 ## Data and calculations
 
-- The timeline displays up to 300 reports from the past seven days in the user's country, including the configured offshore buffer. Without a resolved country, it uses a nearby radius. This limited timeline is not a complete historical catalogue.
-- The nearest-event card uses the past two days. Distances are calculated from the device position to reported epicenters.
-- Nearby frequency is a separate paginated query within 100 km for the past 30 days. The 24-hour, seven-day, and 30-day counts share one fixed query end time. Results are cached for five minutes, with manual refresh available. They describe reported events, not forecasts.
-- Shaking intensity is an empirical estimate. The IPE uses valid EMSC reported depth, with 10 km as a missing/invalid-depth fallback; it is not measured ground motion or an early-warning guarantee.
-- Country boundaries come from OpenStreetMap Nominatim. Its public server has strict usage limits; review its policy before changing lookup behavior or deploying to a large audience. City/province labels use Android's Geocoder when available.
-
-API documentation: [EMSC / SeismicPortal](https://www.seismicportal.eu/fdsn-wsevent.html). Country lookup policy: [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). The public Nominatim service limits total application traffic to one request per second, requires identifying requests and attribution, and discourages periodic lookups. Use a suitable provider or your own service as traffic grows.
+- GitHub Pages serves the dashboard. The browser queries the EMSC SeismicPortal catalogue directly when the dashboard opens, every five minutes while visible, and when returning to the foreground. It retains the last successful EMSC results with their fetch time if a later request fails.
+- The timeline shows up to 300 reports from the past seven days in and around the Philippines. Nearby frequency uses a separate paginated query. It sends an approximate position to EMSC and filters the results to 100 km on the device.
+- The website shows experimental PEIS estimates using the method based on [Grutas et al. (2026)](https://doi.org/10.3390/geohazards7020041). The calculation uses EMSC magnitude and reported depth, with hypocentral distance as an approximation for rupture distance. The website leaves the estimate unavailable if required inputs are missing.
+- Catalogue data are provided by [EMSC SeismicPortal](https://www.seismicportal.eu/fdsn-wsevent.html) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Country lookup uses [OpenStreetMap Nominatim](https://operations.osmfoundation.org/policies/nominatim/).
 
 ## Android bridge
 
@@ -60,30 +57,7 @@ No project license has been selected yet. Public source visibility alone does no
 
 ## Historical threshold test
 
-Open **Timeline → Load 2022 Luzon earthquake** to fetch EMSC record `20220727_0000002` (M7.0, 2022-07-27, Luzon). The original event time, magnitude, depth and epicenter are preserved. The preview evaluates the same `expectedIntensity()` function and `meetsDangerThreshold()` predicate used by the website banner, using an unrounded intensity and the inclusive threshold of 5.
-
-The preview starts at the user's GPS position. **Use epicenter as test point** provides an above-threshold example without modifying device coordinates. The historical record is stored separately from `earthquakeEvents`, remains visible through live refreshes, and does not affect counts, nearest-current-event selection, or live warning banners. **Remove test** clears the preview and its map marker. It is session-only and is not saved locally.
-
-This checks website intensity classification. It does not exercise the Android service, its event-age checks, seen-event storage, permission handling, or notification delivery. Use Android's notification test separately when verifying the background service.
-
-
-
-## Research method and departures from the reference
-
-Reference: Finazzi, F., Bossu, R. & Cotton, F. (2024). *Smartphones enabled up to 58 s strong-shaking warning in the M7.8 Türkiye earthquake*. Scientific Reports 14, 4878. https://doi.org/10.1038/s41598-024-55279-z
-
-The website and Android service use `I = -2.15 log10(r) + 1.03 M + 2.31` with EMSC reported depth when valid, otherwise the paper's 10 km preliminary assumption. Mild is 2 ≤ I < 4; moderate is 4 ≤ I < 5; intense is I ≥ 5. Comparisons use unrounded values. Android's ordinary notification threshold is now 2; the website intense-shaking banner and historical test threshold are now 5. The details page states whether reported depth or the 10 km fallback was used.
-
-This is an adaptation of the IPE and classification, not a reproduction of the complete EQN system. Magnitude and epicenter come from EMSC, not the paper's median-smartphone-acceleration estimator. The implementation uses the local approximation `r = sqrt(surfaceDistance² + effectiveDepth²)`; the map radius uses spherical geometry, so this is not an exact numerical reproduction of every distance expression in the paper. Intensity is clamped to 0–12 as an application convention.
-
-EMSC polling, search limits, baseline/seen-event suppression and freshness rules remain app-specific. The paper's 3-second acceleration updates, category-escalation re-alerts, wave-arrival countdown and warning-time validation have not been reproduced. Existing Android notification tests force a notification even below threshold. Research claims should distinguish IPE classification tests from detection, delivery latency and real early-warning performance. Regional accuracy has not been validated for the Philippines or other deployment locations.
-
-
-
-### Depth validation
-
-Both clients prefer a finite, nonnegative `properties.depth` in km, including zero and values below 1 km. If absent or invalid, finite GeoJSON coordinate elevation is converted to depth using its absolute value. If neither is usable, calculations use 10 km. Website unknown catalogue depth stays null for display; the model fallback is labeled separately. The existing 1 km minimum hypocentral distance prevents log10(0). This is a reported-parameter adaptation, not a fixed-depth reproduction of the paper.
-
+Open **Historical record replay** to search EMSC by UTC date or load the 2022 Luzon earthquake example. The preview uses the current experimental PEIS calculation and the inclusive PEIS II threshold. It checks the expected notification decision for the selected test location. Android notification delivery is tested on the separately maintained app.
 
 ## Android permissions and data handling
 
@@ -139,3 +113,4 @@ Emergency services presets are separate from editable personal contacts. Each ro
 Initial coverage: Philippines, Taiwan, India, United States, United Kingdom, Australia, New Zealand, and the 27 EU member states. Sources are attached to each country entry in EMERGENCY_DIRECTORY and linked from the UI. Verified 2026-11-09 against the Philippines eGov hotline directory, Taiwan National Fire Agency, India ERSS, US National 911 Program, UK government, Australia Triple Zero, New Zealand Police, and European Commission 112 directory. Recheck sources before adding or changing numbers. Emergency numbers remain strings to preserve leading zeros such as Australia's 000.
 
 This feature needs no additional location queries. It refreshes presets after the existing country lookup or cache assignment and never persists country services into the user's personal contact list. Cached country detection can be stale, so the explicit manual country selector remains available. Call-button tests inspect tel links without placing calls.
+

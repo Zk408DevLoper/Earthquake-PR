@@ -5,60 +5,59 @@
  * -----------------------------------
  * Settings and shared state come first, followed by requests, country filtering,
  * map rendering, timeline/details navigation, and device integrations.
- * PHIVOLCS data is normalized by eventFromFeature() before reaching the UI.
+ * EMSC data is normalized by eventFromFeature() before reaching the UI.
  * Location permission is optional; never substitute zero for missing coordinates.
  * See README.md for setup, data sources, and the Android bridge contract.
  */
 
-const EARTHQUAKE_API_BASE = new URL("data/latest.json", window.location.href).href;
+const EARTHQUAKE_API_BASE = "https://www.seismicportal.eu/fdsnws/event/1/query";
+const SAVED_FEED_KEY = "earthquake-monitor:last-emsc-feed";
 
-async function fetchPhivolcsSnapshot(url, options) {
-  const query = new URL(url).searchParams;
-  const start = query.get("starttime");
-  const end = query.get("endtime");
-  const toMs = value => {
-    if (!value) return NaN;
-    return Date.parse(/Z$|[+-]\d\d:\d\d$/.test(value) ? value : value + "Z");
-  };
-  const startMs = toMs(start);
-  const endMs = toMs(end);
-  const historical = end && endMs < Date.now() - 30 * 86400000;
-  const path = historical ? new URL(start.slice(0, 7) + ".json", EARTHQUAKE_API_BASE) : EARTHQUAKE_API_BASE;
-  const response = await fetch(path, options);
-  if (!response.ok) throw new Error(`PHIVOLCS snapshot returned HTTP ${response.status}`);
-  const snapshot = await response.json();
-  if (!Array.isArray(snapshot.features)) throw new Error("Invalid PHIVOLCS snapshot");
-
-  const number = (key, fallback) => query.has(key) ? Number(query.get(key)) : fallback;
-  const south = number("minlatitude", -90);
-  const north = number("maxlatitude", 90);
-  const west = number("minlongitude", -180);
-  const east = number("maxlongitude", 180);
-  const radius = number("maxradius", Infinity) * 111.195;
-  const minMagnitude = number("minmagnitude", 0);
-  const features = snapshot.features.filter(event => {
-    const [lon, lat] = event.geometry.coordinates;
-    const time = toMs(event.properties.time);
-    return (!start || time >= startMs) && (!end || time <= endMs)
-      && lat >= south && lat <= north && lon >= west && lon <= east
-      && event.properties.mag >= minMagnitude
-      && (radius === Infinity || calculateDistance(Number(query.get("latitude")),
-          Number(query.get("longitude")), lat, lon) <= radius);
-  });
-  if (query.get("orderby") === "magnitude") {
-    features.sort((a, b) => b.properties.mag - a.properties.mag);
+async function fetchEmscSnapshot(url, options) {
+  const live = url === EARTHQUAKE_API_BASE;
+  try {
+    const query = new URL(url);
+    query.searchParams.set("format", "json");
+    query.searchParams.set("nodata", "204");
+    if (live) {
+      query.searchParams.set("minlatitude", "2");
+      query.searchParams.set("maxlatitude", "23");
+      query.searchParams.set("minlongitude", "113");
+      query.searchParams.set("maxlongitude", "131");
+      query.searchParams.set("limit", "300");
+      query.searchParams.set("orderby", "time");
+      query.searchParams.set("starttime", new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 19));
+    }
+    const response = await fetch(query, options);
+    if (!response.ok) throw new Error("EMSC request failed: " + response.status);
+    const catalogue = response.status === 204 ? { features: [] } : await response.json();
+    if (!Array.isArray(catalogue.features)) throw new Error("Invalid EMSC response");
+    const data = { ...catalogue, source: "EMSC", fetched_at: new Date().toISOString() };
+    if (live) {
+      try {
+        window.localStorage.setItem(SAVED_FEED_KEY, JSON.stringify(data));
+      } catch {
+        // The dashboard also works with local storage disabled.
+      }
+    }
+    return data;
+  } catch (error) {
+    if (!live || options?.signal?.aborted) throw error;
+    let saved;
+    try {
+      saved = JSON.parse(window.localStorage.getItem(SAVED_FEED_KEY));
+    } catch {
+      // Ignore a damaged or inaccessible cache entry.
+    }
+    if (saved?.source !== "EMSC" || !Array.isArray(saved.features)) throw error;
+    return { ...saved, delivery: "saved" };
   }
-  const offset = number("offset", 1) - 1;
-  const selected = features.slice(offset, offset + number("limit", features.length));
-  return new Response(JSON.stringify({ ...snapshot, features: selected }));
 }
+
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 
 // ---------- Settings you can change ----------
 const NEAREST_MAX_AGE_DAYS = 2;          // "Nearest earthquake" only uses events from the last 2 days
-const TIMELINE_DAYS = 7;                 // timeline and map show the last 7 days for your country
-const MAX_COUNTRY_EVENTS = 300;          // most events requested for your country
-const MAX_GLOBAL_EVENTS = 100;           // only used before your location is known
 const FALLBACK_RADIUS_KM = 500;          // used if your country cannot be determined
 const COUNTRY_BBOX_PADDING_DEGREES = 0.5; // also include offshore events just outside the country's borders
 const COUNTRY_RECHECK_KM = 50;           // look up the country again after moving this far
@@ -66,7 +65,7 @@ const COUNTRY_RETRY_MS = 60 * 1000;      // wait this long after a failed countr
 const COUNTRY_OFFSHORE_BUFFER_KM = 100;  // timeline also keeps offshore events this close to the country's coast
 const MAX_SHAPE_POINTS = 6000;           // limit for the saved country outline
 
-const AUTO_REFRESH_MS = 30 * 1000;       // reload earthquake data every 30 seconds
+const AUTO_REFRESH_MS = 5 * 60_000;
 const MOVE_THRESHOLD_KM = 0.03;          // ignore GPS jitter smaller than ~30 m
 const REFETCH_DISTANCE_KM = 25;          // only used when the country is unknown
 const FOLLOW_RESUME_MS = 30 * 1000;      // resume following the user this long after a manual map drag
@@ -74,8 +73,7 @@ const FOLLOW_RESUME_MS = 30 * 1000;      // resume following the user this long 
 // ---------- Estimated shaking intensity ----------
 const MILD_INTENSITY = 2;
 const MODERATE_INTENSITY = 4;
-const DANGER_INTENSITY = 5;              // paper’s intense-shaking boundary (Methods)
-const DEFAULT_DEPTH_KM = 10;             // used when an event has no depth (paper's assumption)
+const DANGER_INTENSITY = 5;              // Prototype display boundary
 const EARTH_RADIUS_KM = 6371;
 
 const NEAREST_MAX_AGE_MS = NEAREST_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
@@ -154,10 +152,12 @@ const elements = {
 
 const VIEW_TITLES = {
   "home-view": "Home",
-  "timeline-view": "Earthquake Timeline",
+  "timeline-view": "Reports",
   "event-details-view": "Earthquake details",
   "map-view": "Map",
   "menu-view": "Menu",
+  "quick-guide-view": "Quick guide",
+  "peis-guide-view": "PEIS Intensity Guide",
   "about-view": "About"
 };
 
@@ -272,7 +272,7 @@ function renderThemeSwatches() {
     const backgroundColor = theme.tintBackground
       ? buildPalette(rgbToHue(hexToRgb(theme.hex))).swatchColor
       : "#222729";
-    return `<button class="swatch" type="button" data-theme="${theme.id}" style="background:linear-gradient(135deg, ${backgroundColor} 50%, ${theme.hex} 50%)" aria-label="${theme.name}" title="${theme.name}"></button>`;
+    return `<button class="swatch" type="button" data-theme="${theme.id}" style="--swatch-preview:linear-gradient(135deg, ${backgroundColor} 50%, ${theme.hex} 50%)" aria-label="${theme.name}" title="${theme.name}"></button>`;
   }).join("");
 }
 
@@ -339,22 +339,6 @@ function loadSavedTheme() {
   }
   renderThemeSwatches();
   applyTheme(savedId, { save: false });
-}
-
-/* ---------- Requests ---------- */
-
-function buildEarthquakeRequest() {
-  const hasLocation = userLatitude !== null && userLongitude !== null;
-  const days = hasLocation ? TIMELINE_DAYS : NEAREST_MAX_AGE_DAYS;
-
-  const parameters = new URLSearchParams({
-    format: "json",
-    orderby: "time", // newest first
-    limit: String(hasLocation ? MAX_COUNTRY_EVENTS : MAX_GLOBAL_EVENTS),
-    starttime: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 19)
-  });
-
-  return { url: `${EARTHQUAKE_API_BASE}?${parameters.toString()}`, scope: "phivolcs" };
 }
 
 /* ---------- Country lookup ---------- */
@@ -605,12 +589,10 @@ function initializeMap() {
     preferCanvas: true
   }).setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
 
-  const CARTO_BASEMAP_KEY = "cb1_4h23_1_8287814bc1d518fc7b5aae2d";
-
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_BASEMAP_KEY}`, {
-    subdomains: "abcd",
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    className: "map-basemap",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(earthquakeMap);
 
   L.control.zoom({ position: "bottomright" }).addTo(earthquakeMap);
@@ -688,7 +670,7 @@ function eventFromFeature(feature, index) {
   const rawTime = properties.time || properties.lastupdate || properties.updated || null;
   const magnitude = toNumberOrNull(properties.mag ?? properties.magnitude);
 
-  // PHIVOLCS's depth property is positive km; GeoJSON elevation is negative below
+  // Depth is reported in kilometers; GeoJSON elevation is negative below
   // the surface. Normalize only the coordinate sign, not invalid property values.
   const propertyDepth = toNumberOrNull(properties.depth);
   const coordinateDepth = coordinates.length > 2 ? toNumberOrNull(coordinates[2]) : null;
@@ -720,7 +702,6 @@ async function loadEarthquakeData({ silent = false } = {}) {
   activeFetchController = new AbortController();
   const fetchController = activeFetchController;
 
-  const request = buildEarthquakeRequest();
   const requestLatitude = userLatitude;
   const requestLongitude = userLongitude;
 
@@ -731,19 +712,13 @@ async function loadEarthquakeData({ silent = false } = {}) {
   }
 
   try {
-    const response = await fetchPhivolcsSnapshot(request.url, {
+    const data = await fetchEmscSnapshot(EARTHQUAKE_API_BASE, {
       method: "GET",
       headers: { "Accept": "application/json" },
-      cache: "no-store",
       signal: fetchController.signal
     });
-    if (!response.ok) throw new Error(`Earthquake service returned HTTP ${response.status}`);
-
-    const data = await response.json();
-    if (!data || !Array.isArray(data.features)) throw new Error("The earthquake service returned an unexpected response.");
-
     earthquakeEvents = data.features.map(eventFromFeature).filter(Boolean);
-    eventsScope = request.scope;
+    eventsScope = "philippines";
     classifyEventsByCountry();
     lastFetchLatitude = requestLatitude;
     lastFetchLongitude = requestLongitude;
@@ -756,14 +731,22 @@ async function loadEarthquakeData({ silent = false } = {}) {
     renderTimeline();
     renderNearestEarthquake();
     elements.eventCount.textContent = String(earthquakeEvents.length);
-    elements.lastUpdated.textContent = data.fetched_at ? `Last fetched from PHIVOLCS ${new Date(data.fetched_at).toLocaleString()}` : "PHIVOLCS fetch time unavailable";
-    setConnectionState("online", "Earthquake data connected");
+    const fetchedAt = new Date(data.fetched_at ?? NaN);
+    const timestamp = fetchedAt.getTime();
+    const age = Date.now() - timestamp;
+    const dateOptions = age < 86_400_000 ? {} : { month: "short", day: "numeric" };
+    elements.lastUpdated.textContent = Number.isFinite(timestamp)
+      ? `Fetched ${fetchedAt.toLocaleString([], { ...dateOptions, hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" })} PHT`
+      : "Fetch time unavailable";
+    const saved = data.delivery === "saved" || age >= 15 * 60_000;
+    setConnectionState(saved ? "error" : "online",
+      saved ? "Showing last downloaded EMSC reports" : "EMSC feed updated");
     elements.mapMessage.hidden = earthquakeEvents.length > 0;
     if (!earthquakeEvents.length) elements.mapMessage.textContent = "No earthquake events were returned.";
   } catch (error) {
     if (error && error.name === "AbortError") return;
     console.error("Earthquake retrieval error:", error);
-    setConnectionState("error", "Unable to retrieve earthquake data");
+    setConnectionState("error", earthquakeEvents.length ? "Showing last downloaded reports" : "EMSC feed unavailable");
 
     // Only replace the screen content if there is nothing to show yet.
     if (!earthquakeEvents.length) {
@@ -947,7 +930,7 @@ function updateTimelineHeading() {
   if (!elements.timelineDescription) return;
 
   elements.timelineDescription.textContent =
-    `Latest PHIVOLCS reports, including offshore events, newest first. Updates automatically.`;
+    `Latest EMSC reports in and around the Philippines, newest first.`;
 }
 
 function renderTimeline() {
@@ -960,7 +943,7 @@ function renderTimeline() {
   elements.timelineCount.textContent = `${list.length} event${list.length === 1 ? "" : "s"}`;
   if (!list.length) {
 
-    elements.earthquakeList.innerHTML = `<div class="empty-state">No recent PHIVOLCS earthquake reports available.</div>`;
+    elements.earthquakeList.innerHTML = `<div class="empty-state">No recent EMSC earthquake reports available.</div>`;
     return;
   }
 
@@ -998,23 +981,23 @@ function selectEarthquake(eventId) {
 
   const hasReportedDepth = Number.isFinite(event.depth) && event.depth >= 0;
   document.getElementById("report-depth-method").textContent = hasReportedDepth
-    ? `IPE uses PHIVOLCS reported depth (${event.depth.toLocaleString()} km). Mild ≥ 2 · Moderate ≥ 4 · Intense ≥ 5. Not measured shaking.`
-    : "Depth unavailable: IPE uses a 10 km fallback. Mild ≥ 2 · Moderate ≥ 4 · Intense ≥ 5. Not measured shaking.";
+    ? `Experimental PEIS estimate using reported depth (${event.depth.toLocaleString()} km).`
+    : "Estimate unavailable without reported focal depth.";
 
   // Summary and local estimate have different meanings; keep them visually separate.
   document.getElementById("report-magnitude").textContent = Number.isFinite(event.magnitude)
     ? `M ${event.magnitude.toFixed(1)}` : "Not reported";
   document.getElementById("report-kind").textContent = event.isHistoricalTest
-    ? "Historical test report" : "PHIVOLCS earthquake report";
+    ? "Historical test report" : "EMSC earthquake report";
   document.getElementById("report-time").textContent = formatDate(event.time);
   const hasIntensity = Number.isFinite(event.intensity);
   const crossed = meetsDangerThreshold(event.intensity);
-  document.getElementById("report-intensity").textContent = hasIntensity ? event.intensity.toFixed(2) : "—";
+  document.getElementById("report-intensity").textContent = hasIntensity ? peisLevel(event.intensity) : "—";
   document.getElementById("report-shaking-description").textContent = hasIntensity
     ? describeIntensity(event.intensity) : "Allow location access to calculate this estimate.";
   const threshold = document.getElementById("report-threshold");
   threshold.textContent = hasIntensity
-    ? (crossed ? `At or above ${DANGER_INTENSITY}` : `Below ${DANGER_INTENSITY}`)
+    ? (crossed ? `PEIS ${peisLevel(DANGER_INTENSITY)} or higher` : `Below PEIS ${peisLevel(DANGER_INTENSITY)}`)
     : "Location needed";
   threshold.dataset.state = hasIntensity ? (crossed ? "crossed" : "below") : "unknown";
 
@@ -1023,8 +1006,8 @@ function selectEarthquake(eventId) {
     ["Depth", formatNumber(event.depth, " km")],
     ["Distance from you", formatNumber(event.distance, " km")],
     ["Epicenter", `${event.latitude.toFixed(5)}, ${event.longitude.toFixed(5)}`],
-    ["Source", "PHIVOLCS"],
-    ["Bulletin URL", event.feature?.properties?.source_url || "Unavailable"],
+    ["Source", "EMSC SeismicPortal"],
+    ["Magnitude type", event.feature?.properties?.magtype || "Not reported"],
     ["Event ID", event.id]
   ];
   details.replaceChildren();
@@ -1089,46 +1072,48 @@ function showSelectedEarthquakeOnMap() {
   if (elements.nearestIntensity) elements.nearestIntensity.textContent = formatIntensityText(event);
 }
 
-/* ---------- Estimated shaking intensity (EQN isotropic IPE) ---------- */
+/* ---------- Experimental estimated PEIS ---------- */
 
-// Use reported PHIVOLCS depth, including zero and shallow events. Missing or invalid
-// values use the paper's preliminary 10 km assumption, explicitly labeled in UI.
-function effectiveDepth(depthKm) {
-  return Number.isFinite(depthKm) && depthKm >= 0 ? depthKm : DEFAULT_DEPTH_KM;
-}
-
-// Source: Finazzi et al. (2024), Methods, doi:10.1038/s41598-024-55279-z.
-// I = -2.15*log10(r) + 1.03*M + 2.31, where r is the hypocentral distance in km.
+// Use the focal depth provided by the event record.
+// Grutas et al. (2026), Equations 1, 3 and 5. Hypocentral distance is a
+// point-source approximation for rupture distance. The result is experimental.
 function expectedIntensity(distanceKm, depthKm, magnitude) {
-  if (!Number.isFinite(distanceKm) || !Number.isFinite(magnitude)) return null;
-  const depth = effectiveDepth(depthKm);
-  const r = Math.max(Math.sqrt(distanceKm * distanceKm + depth * depth), 1);
-  const intensity = -2.15 * Math.log10(r) + 1.03 * magnitude + 2.31;
-  return Math.max(0, Math.min(12, intensity));
+  if (![distanceKm, depthKm, magnitude].every(Number.isFinite)
+      || distanceKm < 0 || depthKm < 0 || magnitude <= 0) return null;
+  const r = Math.hypot(distanceKm, depthKm);
+  const scaledMagnitude = 0.41 * magnitude;
+  const logPga = scaledMagnitude - Math.log10(r + 0.032 * 10 ** scaledMagnitude)
+    - 0.0034 * r + 1.30;
+  const mmi = Math.min(12, 3 * logPga + 1.50);
+  if (mmi <= 0) return 0;
+  return Math.min(10, Math.max(0, 1.1448 * mmi - 0.0248 * mmi * mmi - 0.1626));
 }
 
-// Surface radius (km) inside which the estimated intensity is at least the given value.
-function intensityRadiusKm(intensity, magnitude, depthKm) {
-  if (!Number.isFinite(magnitude)) return 0;
-  const depth = effectiveDepth(depthKm);
-  const r = Math.pow(10, (2.31 - intensity + 1.03 * magnitude) / 2.15);
-  if (r <= depth) return 0;
-  const R = EARTH_RADIUS_KM;
-  const ratio = (r * r - depth * depth) / (4 * R * (R - depth));
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(ratio)));
+function intensityRadiusKm(level, magnitude, depthKm) {
+  if (!(expectedIntensity(0, depthKm, magnitude) >= level)) return 0;
+  let low = 0;
+  let high = 20000;
+  for (let iteration = 0; iteration < 32; iteration++) {
+    const midpoint = (low + high) / 2;
+    if (expectedIntensity(midpoint, depthKm, magnitude) >= level) low = midpoint;
+    else high = midpoint;
+  }
+  return low;
+}
+
+function peisLevel(intensity) {
+  if (!Number.isFinite(intensity)) return "Unavailable";
+  if (intensity < 1) return "Below I";
+  return ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][Math.floor(intensity) - 1];
 }
 
 function describeIntensity(intensity) {
-  if (!Number.isFinite(intensity)) return "Not available";
-  if (intensity >= DANGER_INTENSITY) return "Intense shaking estimate";
-  if (intensity >= MODERATE_INTENSITY) return "Moderate shaking estimate";
-  if (intensity >= MILD_INTENSITY) return "Mild shaking estimate";
-  return "Below the mild-shaking threshold";
+  return Number.isFinite(intensity) ? "Estimated PEIS: " + peisLevel(intensity) : "Estimate unavailable";
 }
 
 function formatIntensityText(event) {
   if (!event || event.intensity === null) return "Estimated intensity unavailable";
-  return `Est. intensity here: ${event.intensity.toFixed(1)} · ${describeIntensity(event.intensity)}`;
+  return describeIntensity(event.intensity);
 }
 
 // Shows a banner if a recent event probably shook the user's location strongly.
@@ -1156,9 +1141,9 @@ function updateDangerBanner() {
 
   const ago = formatAgo(worst.time);
   banner.hidden = false;
-  banner.innerHTML = `<strong>Intense shaking estimated at your location</strong>
+  banner.innerHTML = `<strong>Elevated experimental PEIS estimate</strong>
     <span>M${worst.magnitude.toFixed(1)} · ${escapeHtml(worst.location)}${ago ? " · " + escapeHtml(ago) : ""}.
-    Estimated intensity at your location: ${worst.intensity.toFixed(1)}.
+    Estimated PEIS at your location: ${peisLevel(worst.intensity)}.
     Aftershocks are possible. Stay clear of damaged structures.</span>`;
 }
 
@@ -1272,6 +1257,79 @@ function startLocationWatch() {
     }
   );
 }
+
+function addPeisGuide() {
+  const menu = document.getElementById("menu-view");
+  const guide = document.createElement("section");
+  guide.id = "peis-guide-view";
+  guide.className = "view";
+  guide.setAttribute("aria-labelledby", "peis-guide-heading");
+  guide.innerHTML = `
+    <div class="page-intro">
+      <h2 id="peis-guide-heading" tabindex="-1">PEIS Intensity Guide</h2>
+      <p>PEIS describes how strongly the ground shakes at a location. The app displays experimental estimates of local shaking.</p>
+    </div>
+    <section class="settings-panel" aria-label="Shaking levels">
+      <dl class="report-facts" id="peis-guide-levels"></dl>
+      <p><a href="https://www.phivolcs.dost.gov.ph/phivolcs-earthquake-intensity-scale-2/">Official PHIVOLCS scale</a></p>
+      <button class="secondary-button" type="button">Back</button>
+    </section>`;
+  menu.after(guide);
+
+  const levels = [
+    ["I", "Scarcely Perceptible", "Shaking is barely noticeable. Still water may move slowly."],
+    ["II", "Slightly Felt", "A few people resting indoors may feel it. Hanging objects may sway a little."],
+    ["III", "Weak", "Many people indoors feel the shaking, especially on upper floors."],
+    ["IV", "Moderately Strong", "Shaking is widely felt indoors. Windows and dishes may rattle."],
+    ["V", "Strong", "Most people feel it. Small objects may fall and open containers may spill."],
+    ["VI", "Very Strong", "Some people lose their balance. Furniture can shift and wall plaster may crack."],
+    ["VII", "Destructive", "Standing on upper floors becomes difficult. Heavy furniture can topple and older buildings can suffer serious damage."],
+    ["VIII", "Very Destructive", "Standing can be difficult even outdoors. Many well-built structures can suffer major damage."],
+    ["IX", "Devastating", "Shaking can throw people to the ground. Most buildings can be severely damaged."],
+    ["X", "Completely Devastating", "Nearly all structures can be destroyed, with major changes to the ground and waterways."]
+  ];
+  const list = guide.querySelector("dl");
+  for (const [level, label, description] of levels) {
+    const row = document.createElement("div");
+    row.className = "peis-guide-row";
+    const term = document.createElement("dt");
+    term.textContent = level + " — " + label;
+    const definition = document.createElement("dd");
+    definition.textContent = description;
+    row.append(term, definition);
+    list.append(row);
+  }
+
+  let previousView = "menu-view";
+  let previousButton;
+  const open = (view, button) => {
+    previousView = view;
+    previousButton = button;
+    switchView(guide.id);
+    guide.querySelector("h2").focus({ preventScroll: true });
+  };
+
+  const menuButton = document.createElement("button");
+  menuButton.type = "button";
+  menuButton.className = "menu-row";
+  menuButton.innerHTML = '<span class="menu-row-icon" aria-hidden="true">I–X</span><span><strong>PEIS Intensity Guide</strong><small>What the ten levels mean</small></span><span class="menu-chevron" aria-hidden="true">›</span>';
+  menuButton.addEventListener("click", () => open("menu-view", menuButton));
+  document.getElementById("menu-guides").append(menuButton);
+
+  const detailsButton = document.createElement("button");
+  detailsButton.type = "button";
+  detailsButton.className = "secondary-button";
+  detailsButton.textContent = "What do PEIS levels mean?";
+  detailsButton.addEventListener("click", () => open("event-details-view", detailsButton));
+  document.getElementById("report-shaking-description").parentElement.after(detailsButton);
+
+  guide.querySelector("button").addEventListener("click", () => {
+    switchView(previousView);
+    previousButton?.focus({ preventScroll: true });
+  });
+}
+
+
 
 function switchView(viewId) {
   const target = document.getElementById(viewId);
@@ -1434,7 +1492,7 @@ async function loadLocalFrequency(force = false) {
   if (!force && frequencyLocation && Date.now() - frequencyUpdated < 300000 && calculateDistance(...frequencyLocation, userLatitude, userLongitude) < 1) return;
   frequencyBusy = true;
   const latitude = userLatitude, longitude = userLongitude, now = Date.now();
-  status.textContent = "Loading PHIVOLCS reports…";
+  status.textContent = "Loading EMSC reports…";
   document.getElementById("frequency-counts").textContent = "";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
@@ -1442,12 +1500,8 @@ async function loadLocalFrequency(force = false) {
     const ids = new Set(), times = [];
     let offset = 1;
     while (true) {
-      const params = new URLSearchParams({ format: "json", latitude: String(latitude), longitude: String(longitude), maxradius: String(100 / 111.195), starttime: new Date(now - 30 * 86400000).toISOString().slice(0, 19), endtime: new Date(now).toISOString().slice(0, 19), orderby: "time", limit: "1000", offset: String(offset) });
-      const response = await fetchPhivolcsSnapshot(`${EARTHQUAKE_API_BASE}?${params}`, { signal: controller.signal });
-      if (response.status === 204) break;
-      if (!response.ok) throw new Error("PHIVOLCS request failed");
-      const data = await response.json();
-      if (!Array.isArray(data.features)) throw new Error("Invalid PHIVOLCS response");
+      const params = new URLSearchParams({ latitude: latitude.toFixed(1), longitude: longitude.toFixed(1), maxradius: "0.99", starttime: new Date(now - 30 * 86400000).toISOString().slice(0, 19), endtime: new Date(now).toISOString().slice(0, 19), orderby: "time", limit: "1000", offset: String(offset) });
+      const data = await fetchEmscSnapshot(`${EARTHQUAKE_API_BASE}?${params}`, { signal: controller.signal });
       let added = 0;
       for (const feature of data.features) {
         const event = eventFromFeature(feature, offset);
@@ -1470,7 +1524,7 @@ async function loadLocalFrequency(force = false) {
       const label = document.createElement("span"); label.className = "frequency-label"; label.textContent = ["24 hours", "7 days", "30 days"][index];
       column.append(value, label); countPanel.append(column);
     });
-    status.textContent = `Within 100 km of ${latitude.toFixed(3)}, ${longitude.toFixed(3)}. Updated ${new Date(now).toLocaleTimeString()}. PHIVOLCS reported events only; this is not a prediction.`;
+    status.textContent = `Within 100 km of ${latitude.toFixed(3)}, ${longitude.toFixed(3)}. Updated ${new Date(now).toLocaleTimeString()}. EMSC reported events only; this is not a prediction.`;
     frequencyLocation = [latitude, longitude]; frequencyUpdated = now;
   } catch (error) {
     status.textContent = "Earthquake frequency unavailable. Tap Refresh to retry.";
@@ -1572,8 +1626,8 @@ function renderHistoricalTest() {
   const card = document.getElementById("historical-test-card");
   card.hidden = !historicalTestEvent;
   document.getElementById("historical-test-status").textContent = historicalTestEvent
-    ? "Historical test record from PHIVOLCS."
-    : "Load an example PHIVOLCS record to preview the Android notification threshold.";
+    ? "Historical test record from EMSC."
+    : "Load an example EMSC record to preview the Android notification threshold.";
   if (!historicalTestEvent) return;
 
   updateHistoricalTestMetrics();
@@ -1589,7 +1643,7 @@ function renderHistoricalTest() {
     result.dataset.threshold = "unknown";
   } else {
     const crossed = intensity >= MILD_INTENSITY;
-    result.textContent = `${locationLabel}: estimated intensity ${intensity.toFixed(3)} · Android threshold ≥ ${MILD_INTENSITY.toFixed(1)} · ${crossed ? "Notification expected" : "Below threshold"}. Distance: ${distance.toFixed(1)} km.`;
+    result.textContent = `${locationLabel}: experimental PEIS ${peisLevel(intensity)} · test threshold ≥ II · ${crossed ? "Notification expected" : "Below threshold"}. Distance: ${distance.toFixed(1)} km.`;
     result.dataset.threshold = crossed ? "crossed" : "below";
   }
   document.getElementById("historical-test-point").textContent = historicalTestUsesEpicenter
@@ -1626,7 +1680,7 @@ async function loadHistoricalTest(example = false) {
   const status = document.getElementById("historical-test-status");
   historicalRecordPicker.hidden = true;
   selectHistoricalRecord(null);
-  status.textContent = `Loading PHIVOLCS reports for ${date} (UTC)…`;
+  status.textContent = `Loading EMSC reports for ${date} (UTC)…`;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
   try {
@@ -1634,20 +1688,19 @@ async function loadHistoricalTest(example = false) {
       ? { minlatitude: "15", maxlatitude: "20", minlongitude: "118", maxlongitude: "123" }
       : { minlatitude: "4", maxlatitude: "22", minlongitude: "116", maxlongitude: "128" };
     const parameters = new URLSearchParams({
-      format: "json", starttime: date + "T00:00:00", endtime: end,
+      starttime: date + "T00:00:00", endtime: end,
       ...bounds, orderby: "magnitude", limit: "100"
     });
-    const response = await fetchPhivolcsSnapshot(`${EARTHQUAKE_API_BASE}?${parameters}`, {
+    const data = await fetchEmscSnapshot(`${EARTHQUAKE_API_BASE}?${parameters}`, {
       signal: controller.signal,
       headers: { Accept: "application/json" }
     });
-    if (!response.ok) throw new Error("Historical reports unavailable");
-    const data = response.status === 204 ? {} : await response.json();
     const events = (Array.isArray(data.features) ? data.features : [])
       .map(eventFromFeature)
       .filter(event => event && Number.isFinite(event.magnitude) && Number.isFinite(getEventTimeMs(event)));
     if (example) {
-      const event = events.find(item => item.id === "20220727_0000002");
+      const event = events.find(item => item.id === "20220727_0000002"
+        || item.feature?.properties?.source_id === "20220727_0000002");
       if (!event) throw new Error("Example report unavailable");
       historicalRecordPicker.hidden = true;
       selectHistoricalRecord(event);
@@ -1662,7 +1715,7 @@ async function loadHistoricalTest(example = false) {
     historicalRecordPicker.hidden = events.length === 0;
     status.textContent = events.length
       ? `${events.length} report(s) in and around the Philippines. Select one to replay.`
-      : "No PHIVOLCS reports found for that date in or around the Philippines.";
+      : "No EMSC reports found for that date in or around the Philippines.";
   } catch (error) {
     status.textContent = "Could not load historical reports. Check your connection and try again.";
   } finally {
@@ -1724,7 +1777,7 @@ function renderHomeSummary() {
   document.querySelector(".home-estimate").dataset.level = level;
   setText("home-estimate-title", hasIntensity ? describeIntensity(event.intensity) : "No recent estimate available");
   setText("home-estimate-context", hasIntensity
-    ? `Estimated intensity ${event.intensity.toFixed(2)} · Based on the report above and ${effectiveDepth(event.depth)} km model depth.`
+    ? `Experimental PEIS ${peisLevel(event.intensity)} · Based on the report above and ${event.depth} km reported depth.`
     : "An estimate will appear for the nearest recent earthquake.");
 }
 
@@ -1738,14 +1791,32 @@ function enableAndroidControl(id, method, handler) {
   control.style.removeProperty("display");
   control.addEventListener("click", handler);
 }
-if (typeof bridge?.openResearchTest === "function") {
-  enableAndroidControl("test-notification-button", "openResearchTest", () => bridge.openResearchTest("", ""));
-} else if (typeof bridge?.goHomeAndTest === "function") {
-  const testButton = document.getElementById("test-notification-button");
-  testButton.querySelector("strong").textContent = "Test notification";
-  testButton.querySelector("small").textContent = "Show a sample earthquake notification";
-  enableAndroidControl("test-notification-button", "goHomeAndTest", () => bridge.goHomeAndTest());
-}
+enableAndroidControl("test-notification-button", "goHomeAndTest", () => bridge.goHomeAndTest());
+
+document.getElementById("quick-guide-button").addEventListener("click", () => {
+  switchView("quick-guide-view");
+  document.getElementById("quick-guide-heading").focus({ preventScroll: true });
+});
+document.getElementById("quick-guide-back").addEventListener("click", () => {
+  switchView("menu-view");
+  document.getElementById("quick-guide-button").focus({ preventScroll: true });
+});
+document.getElementById("research-replay-button").addEventListener("click", () => {
+  if (typeof bridge?.openResearchTest === "function") {
+    bridge.openResearchTest("", "");
+    return;
+  }
+  switchView("timeline-view");
+  document.getElementById("historical-date").scrollIntoView({ block: "center" });
+  document.getElementById("historical-test-heading").focus({ preventScroll: true });
+});
+document.getElementById("feed-refresh").addEventListener("click", () => {
+  if (!navigator.onLine) {
+    showToast("Turn on Wi-Fi or mobile data to refresh.");
+    return;
+  }
+  loadEarthquakeData();
+});
 enableAndroidControl("historical-test-replay", "openResearchTest", () => {
   if (!historicalTestEvent) return;
   const latitude = historicalTestUsesEpicenter ? historicalTestEvent.latitude : userLatitude;
@@ -1771,6 +1842,7 @@ document.getElementById("offline-retry").addEventListener("click", () => {
 updateOfflineMessage();
 
 // Run after all state declarations and handlers have been initialized.
+addPeisGuide();
 loadSavedTheme();
 renderHomeSummary();
 initializeMap();
@@ -1809,3 +1881,4 @@ window.addEventListener("resize", () => {
 window.addEventListener("error", event => {
   console.error("Website runtime error:", event.message, event.filename, event.lineno);
 });
+

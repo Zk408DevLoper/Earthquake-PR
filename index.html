@@ -26,7 +26,7 @@
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="icon" type="image/jpeg" href="earthquake-logo.jpg">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=emsc-pages1">
 </head>
 <body>
   <div class="app-shell">
@@ -39,13 +39,19 @@
     </header>
 
     <div class="status-strip">
-      <span class="status-label"><i id="connection-dot" class="status-dot"></i><span id="connection-status">Connecting to earthquake data</span></span>
-      <span class="updated-label" id="last-updated">Waiting for update</span>
+      <div class="status-copy">
+        <span class="status-label"><i id="connection-dot" class="status-dot"></i><span id="connection-status">Loading EMSC data</span></span>
+        <span class="updated-label" id="last-updated">Waiting for update</span>
+      </div>
+      <button type="button" class="status-refresh" id="feed-refresh">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.3-5.7L21 8m0-5v5h-5"/></svg>
+        Refresh
+      </button>
     </div>
 
     <section id="offline-message" class="offline-message" aria-labelledby="offline-title" hidden>
       <h2 id="offline-title">No internet connection</h2>
-      <p>Earthquake Monitor needs to connect to its website to load the page. Turn Wi-Fi or mobile data back on, then try again.</p>
+      <p>Turn Wi-Fi or mobile data back on to retrieve the latest EMSC reports.</p>
       <button type="button" class="primary-button" id="offline-retry">Try again</button>
     </section>
 
@@ -105,7 +111,7 @@
             </div>
             <div class="location-coordinates"><span>Your coordinates</span><strong id="coordinates">Waiting for GPS…</strong></div>
           </div>
-          <p class="data-note">Earthquake information reflects the latest data returned by the selected data service. It is not an earthquake early-warning guarantee. Estimated intensity uses an empirical formula and is not a measurement.</p>
+          <p class="data-note">Earthquake information comes from the EMSC SeismicPortal earthquake catalogue. The app calculates experimental estimates of local shaking.</p>
         </section>
       </section>
 
@@ -117,8 +123,8 @@
         </div>
         <!-- Isolated test fixture: never mixed with the live timeline dataset. -->
         <section class="info-panel historical-test-panel" aria-labelledby="historical-test-heading">
-          <h3 id="historical-test-heading">Test with a past earthquake</h3>
-          <p id="historical-test-status" role="status">Load an example PHIVOLCS record to preview the Android notification threshold.</p>
+          <h3 id="historical-test-heading" tabindex="-1">Test with a past earthquake</h3>
+          <p id="historical-test-status" role="status">Load an example EMSC record to preview the Android notification threshold.</p>
           <button id="load-historical-test" type="button" class="secondary-button">Load 2022 Luzon earthquake</button>
           <form id="historical-date-form" class="historical-date-form">
             <label for="historical-date">Find a report by date (UTC)</label>
@@ -126,7 +132,7 @@
             <button id="historical-date-search" class="secondary-button" type="submit">Find reports</button>
           </form>
           <div id="historical-record-picker" hidden>
-            <label for="historical-record">Select an PHIVOLCS report</label>
+            <label for="historical-record">Select a EMSC report</label>
             <select id="historical-record"></select>
           </div>
           <article id="historical-test-card" hidden>
@@ -139,7 +145,7 @@
               <button id="historical-test-replay" class="secondary-button" type="button" hidden>Replay on Android</button>
               <button id="historical-test-remove" class="text-button" type="button">Remove test</button>
             </div>
-            <p class="data-note">Android sends a post-event notification at an estimated intensity of 2.0 or higher. The map’s strong-shaking banner uses 5.0. Use Replay on Android to check notification delivery.</p>
+            <p class="data-note">The Android test cutoff is estimated PEIS II. Use Research notification test to check delivery on a build that supports replay.</p>
           </article>
         </section>
         <div class="timeline-toolbar">
@@ -157,18 +163,18 @@
         </div>
         <!-- Separate the reported magnitude from shaking estimated at the user. -->
         <div class="report-summary">
-          <div class="report-magnitude"><span>Magnitude</span><strong id="report-magnitude">—</strong><small>Reported by PHIVOLCS</small></div>
+          <div class="report-magnitude"><span>Magnitude</span><strong id="report-magnitude">—</strong><small>Reported by EMSC</small></div>
           <div class="report-context"><span id="report-kind">Earthquake report</span><p id="report-time"></p></div>
         </div>
         <section class="report-shaking" aria-labelledby="report-shaking-heading">
-          <div class="report-shaking-heading"><h3 id="report-shaking-heading">Estimated shaking near you</h3><span id="report-threshold"></span></div>
+          <div class="report-shaking-heading"><h3 id="report-shaking-heading">Estimated local shaking (PEIS)</h3><span id="report-threshold"></span></div>
           <div class="report-shaking-value"><strong id="report-intensity">—</strong><p id="report-shaking-description"></p></div>
-          <p id="report-depth-method" class="data-note">IPE uses PHIVOLCS reported depth when available, otherwise a 10 km fallback. Not measured shaking.</p>
+          <p id="report-depth-method" class="data-note">The estimate uses the focal depth reported by EMSC.</p>
         </section>
-        <p class="data-note">Method adapted from <a href="https://www.nature.com/articles/s41598-024-55279-z" target="_blank" rel="noopener noreferrer">Finazzi et al. (2024)</a>. PHIVOLCS catalogue monitoring does not reproduce EQN smartphone detection or early-warning timing.</p>
+        <p class="data-note">Experimental PEIS estimate based on <a href="https://doi.org/10.3390/geohazards7020041">Grutas et al. (2026)</a>. The model uses the distance to the hypocenter as an approximation.</p>
         <h3 class="report-section-title">Report information</h3>
         <dl id="event-details-fields" class="event-details-fields"></dl>
-        <p class="data-note">Details reflect the report when opened. Estimated shaking is not a measurement. Reports may be revised.</p>
+        <p class="data-note">EMSC may revise the event details after publication.</p>
         <button id="event-details-map" class="primary-button full-width" type="button">View on map</button>
       </section>
 
@@ -195,7 +201,7 @@
         </section>
 
         <section class="info-panel home-frequency" aria-labelledby="frequency-title">
-          <div class="home-section-heading"><div><h3 id="frequency-title">Earthquakes nearby</h3><span>Within 100 km · PHIVOLCS reports</span></div><button id="frequency-refresh" type="button" class="text-button">Refresh</button></div>
+          <div class="home-section-heading"><div><h3 id="frequency-title">Earthquakes nearby</h3><span>Within 100 km · EMSC reports</span></div><button id="frequency-refresh" type="button" class="text-button">Refresh</button></div>
           <p id="frequency-counts" role="status"></p>
           <p id="frequency-status">Allow location access to see nearby counts.</p>
         </section>
@@ -210,9 +216,29 @@
       <section class="view" id="menu-view" aria-label="Application menu">
         <div class="page-intro">
           <h2>Menu</h2>
-          <p>Contacts, appearance and data sources.</p>
         </div>
-<section class="settings-panel" aria-labelledby="emergency-title">
+        <button class="menu-row" id="quick-guide-button" type="button">
+          <span class="menu-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 1-1 2.2m0 2.5h.01"/></svg></span>
+          <span><strong>How to use the app</strong><small>Open the quick guide</small></span>
+          <span class="menu-chevron" aria-hidden="true">›</span>
+        </button>
+        <button class="menu-row" id="test-notification-button" type="button" hidden style="display:none">
+          <span class="menu-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9m-4 12a2 2 0 0 1-4 0"/></svg></span>
+          <span><strong>Sample notification</strong><small>Send a practice alert</small></span>
+          <span class="menu-chevron" aria-hidden="true">›</span>
+        </button>
+        <button class="menu-row" id="research-replay-button" type="button">
+          <span class="menu-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zm8 0v5h4M9 12h6m-6 4h6"/></svg></span>
+          <span><strong>Historical record replay</strong><small>Test a saved EMSC record</small></span>
+          <span class="menu-chevron" aria-hidden="true">›</span>
+        </button>
+        <section class="settings-panel" aria-labelledby="settings-title">
+          <h3 id="settings-title">Theme color</h3>
+          <p class="settings-hint">Choose the app’s color.</p>
+          <div id="theme-swatches" class="swatch-row" role="group" aria-label="Theme color"></div>
+          <p class="settings-hint">Current theme: <strong id="theme-current-name">Classic</strong></p>
+        </section>
+        <section class="settings-panel" aria-labelledby="emergency-title">
 <h3 id="emergency-title">Emergency contacts</h3>
 <p class="settings-hint">Philippines</p>
 <div class="country-emergency-block">
@@ -231,24 +257,7 @@
 <label for="contact-phone">Phone number</label><input id="contact-phone" type="tel" maxlength="25" required autocomplete="tel">
 <button class="primary-button" type="submit">Add contact</button>
 </form></section>
-
-        <!-- The updated Android app exposes the research replay dialog. -->
-        <button class="menu-row" id="test-notification-button" type="button" style="display:none">
-          <span class="menu-row-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-          </span>
-          <span><strong>Research notification test</strong><small>Replay a PHIVOLCS record at a chosen location</small></span>
-          <span class="menu-chevron">›</span>
-        </button>
-
-        <section class="settings-panel" aria-labelledby="settings-title">
-          <p class="section-kicker">SETTINGS</p>
-          <h3 id="settings-title">Theme color</h3>
-          <p class="settings-hint">Choose the app’s color.</p>
-          <div id="theme-swatches" class="swatch-row" role="group" aria-label="Theme color"></div>
-          <p class="settings-hint">Current theme: <strong id="theme-current-name">Classic</strong></p>
-        </section>
-
+        <div id="menu-guides"></div>
 
         <!-- Keep permission purposes visible independently of Android dialogs. -->
         <section class="settings-panel permissions-panel" aria-labelledby="permissions-heading">
@@ -262,13 +271,26 @@
             <div><dt>Location</dt><dd>Shows your position, nearby reports and estimated shaking. Approximate location works; precise location improves distance estimates. Without access, location-based features are unavailable.</dd></div>
             <div><dt>Notifications</dt><dd>Displays post-event alerts in the notification tray. Android can show them as a banner while you use another app if pop-up notifications are enabled for Earthquake Alerts.</dd></div>
             <div><dt>Monitoring service</dt><dd>The Android app uses location while its foreground monitoring service runs, including when the screen is closed. Android provides service controls and a monitoring notification, subject to notification settings. Stop the app through Android’s active-app controls to end monitoring.</dd></div>
-            <div><dt>Internet &amp; external services</dt><dd>Loads earthquake reports, maps and place labels. Location is used in requests to PHIVOLCS, OpenStreetMap Nominatim and Android’s geocoding provider; map tile requests reveal the viewed area to map providers.</dd></div>
+            <div><dt>Internet &amp; external services</dt><dd>Loads earthquake reports, maps and place labels. Location is used in requests to EMSC, OpenStreetMap Nominatim and Android’s geocoding provider; map tile requests reveal the viewed area to map providers.</dd></div>
             <div><dt>Emergency contacts</dt><dd>Names and numbers you enter stay in this app’s local website storage. We do not request access to your phone’s address book. Tapping a number opens the dialer; you choose whether to call.</dd></div>
           </dl>
           <p class="data-note">No camera, microphone, address-book, SMS, direct-call or “Allow all the time” location permission is requested by the app’s manifest. Android backup settings may include local app data. Clearing app storage removes saved preferences and contacts.</p>
         </section>
 
-        <div class="source-panel"><p class="section-kicker">DATA SOURCE</p><h3>PHIVOLCS Earthquake Bulletins</h3><p>Displayed events depend on the records returned by the service and may be delayed or incomplete.</p></div>
+        <div class="source-panel"><p class="section-kicker">DATA SOURCE</p><h3>EMSC SeismicPortal</h3><p><a href="https://www.seismicportal.eu/fdsn-wsevent.html">EMSC event catalogue</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p><p>Displayed events depend on the records returned by the service and may be delayed or incomplete.</p></div>
+      </section>
+
+      <section class="view" id="quick-guide-view" aria-labelledby="quick-guide-heading">
+        <div class="page-intro"><h2 id="quick-guide-heading" tabindex="-1">How to use the app</h2></div>
+        <section class="settings-panel" aria-label="Quick guide">
+          <ol>
+            <li>Allow location access to see distance and estimated shaking.</li>
+            <li>Open Reports or Map and select an earthquake to see its details.</li>
+            <li>Use Refresh to check for a newer EMSC snapshot.</li>
+            <li>Open Menu to try a sample notification or preview a historical record.</li>
+          </ol>
+          <button id="quick-guide-back" class="secondary-button" type="button">Back to menu</button>
+        </section>
       </section>
 
       <section class="view" id="about-view" aria-label="About">
@@ -280,9 +302,9 @@
         <section class="about-card">
           <h3>What the app does</h3>
           <ul class="objectives-list">
-            <li>Show recent PHIVOLCS earthquake reports on a map and timeline.</li>
+            <li>Show recent EMSC earthquake reports on a map and timeline.</li>
             <li>Calculate how far a reported earthquake occurred from your location and estimate local shaking.</li>
-            <li>Notify Android users when a newly reported earthquake reaches an estimated intensity of 2.0 or higher at their location.</li>
+            <li>Test post-event notifications when estimated shaking reaches PEIS II at the user’s location.</li>
           </ul>
         </section>
         <section class="about-card">
@@ -308,7 +330,7 @@
           <h3>Details</h3>
           <dl class="info-list">
             <div><dt>Version</dt><dd>3.1</dd></div>
-            <div><dt>Earthquake data</dt><dd>PHIVOLCS Earthquake Bulletins</dd></div>
+            <div><dt>Earthquake data</dt><dd>EMSC SeismicPortal</dd></div>
             <div><dt>Country lookup</dt><dd>OpenStreetMap Nominatim</dd></div>
             <div><dt>Map</dt><dd>Leaflet, OpenStreetMap, CARTO</dd></div>
           </dl>
@@ -321,8 +343,8 @@
       <button class="nav-item active" type="button" data-view="home-view" aria-label="Home" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg><span>Home</span>
       </button>
-      <button class="nav-item" type="button" data-view="timeline-view" aria-label="Timeline">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5 10.5 15 16 9"/></svg><span>Timeline</span>
+      <button class="nav-item" type="button" data-view="timeline-view" aria-label="Reports">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5 10.5 15 16 9"/></svg><span>Reports</span>
       </button>
       <button class="nav-item" type="button" data-view="map-view" aria-label="Map">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/></svg><span>Map</span>
@@ -339,6 +361,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script defer src="script.js?v=phivolcs2"></script>
+  <script defer src="script.js?v=emsc-pages1"></script>
 </body>
 </html>
+
