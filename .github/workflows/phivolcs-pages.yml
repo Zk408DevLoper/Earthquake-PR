@@ -35,10 +35,21 @@ jobs:
           mkdir -p _site
           git archive HEAD | tar -x -C _site
           rm -rf _site/.github _site/tools
-          curl --fail --silent --show-error --retry 2 https://crt.r2m04.amazontrust.com/r2m04.cer -o "$RUNNER_TEMP/phivolcs-ca.der"
-          cp /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-ca.pem"
-          openssl x509 -inform DER -in "$RUNNER_TEMP/phivolcs-ca.der" >> "$RUNNER_TEMP/phivolcs-ca.pem"
-          SSL_CERT_FILE="$RUNNER_TEMP/phivolcs-ca.pem" python tools/phivolcs/snapshot.py
+          # Build the certificate chain when PHIVOLCS omits its intermediate.
+          host=earthquake.phivolcs.dost.gov.ph
+          timeout 15 openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
+            | openssl x509 -out "$RUNNER_TEMP/phivolcs-leaf.pem"
+          issuer=$(openssl x509 -in "$RUNNER_TEMP/phivolcs-leaf.pem" -noout -ext authorityInfoAccess \
+            | sed -n 's/.*CA Issuers - URI:http:\/\/\(crt\.[a-z0-9]*\.amazontrust\.com\/[a-z0-9]*\.cer\)$/\1/p' | head -n 1)
+          bundle="$RUNNER_TEMP/phivolcs-ca.pem"
+          cp /etc/ssl/certs/ca-certificates.crt "$bundle"
+          if [ -n "$issuer" ]; then
+            curl --fail --silent --show-error --max-time 15 --retry 2 "https://$issuer" -o "$RUNNER_TEMP/phivolcs-ca.der"
+            openssl x509 -inform DER -in "$RUNNER_TEMP/phivolcs-ca.der" -out "$RUNNER_TEMP/phivolcs-issuer.pem"
+            openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-issuer.pem"
+            cat "$RUNNER_TEMP/phivolcs-issuer.pem" >> "$bundle"
+          fi
+          SSL_CERT_FILE="$bundle" python tools/phivolcs/snapshot.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
