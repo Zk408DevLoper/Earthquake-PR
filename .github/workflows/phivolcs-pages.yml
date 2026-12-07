@@ -1,14 +1,11 @@
-name: Publish PHIVOLCS earthquake dashboard
+name: Publish EMSC earthquake dashboard
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '2-57/5 * * * *'
   push:
-    branches: [main, phivolcs-pages]
+    branches: [main, emsc-github-pages]
     paths:
       - '.github/workflows/phivolcs-pages.yml'
-      - 'tools/phivolcs/**'
       - '*.html'
       - '*.css'
       - '*.js'
@@ -23,49 +20,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  snapshot:
+  site:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install 'beautifulsoup4>=4.13,<5'
-      - run: |
+      - name: Check dashboard script
+        run: node --check script.js
+      - name: Verify EMSC accepts requests from GitHub Pages
+        run: |
+          origin='https://zk408devloper.github.io'
+          curl --fail --silent --show-error --location --max-time 25 --retry 2 \
+            --header "Origin: $origin" \
+            --dump-header "$RUNNER_TEMP/emsc-headers" \
+            'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=3&minlatitude=2&maxlatitude=23&minlongitude=113&maxlongitude=131' \
+            --output "$RUNNER_TEMP/emsc-events.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          headers = (temp / "emsc-headers").read_text().strip().split("\n\n")[-1]
+          origins = [line.split(":", 1)[1].strip() for line in headers.splitlines()
+                     if line.lower().startswith("access-control-allow-origin:")]
+          if not any(origin in {"*", "https://zk408devloper.github.io"} for origin in origins):
+              raise SystemExit("EMSC did not allow the GitHub Pages origin")
+          events = json.loads((temp / "emsc-events.json").read_text())["features"]
+          if not events:
+              raise SystemExit("No EMSC records returned")
+          print(f"EMSC returned {len(events)} records and allowed GitHub Pages browser requests")
+          PY
+      - name: Prepare static site
+        run: |
           mkdir -p _site
-          git archive HEAD | tar -x -C _site
-          rm -rf _site/.github _site/tools
-          # Build the certificate chain when PHIVOLCS omits its intermediate.
-          host=earthquake.phivolcs.dost.gov.ph
-          timeout 15 openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
-            | openssl x509 -out "$RUNNER_TEMP/phivolcs-leaf.pem"
-          issuer=$(openssl x509 -in "$RUNNER_TEMP/phivolcs-leaf.pem" -noout -ext authorityInfoAccess \
-            | sed -n 's/.*CA Issuers - URI:http:\/\/\(crt\.[a-z0-9]*\.amazontrust\.com\/[a-z0-9]*\.cer\)$/\1/p' | head -n 1)
-          bundle="$RUNNER_TEMP/phivolcs-ca.pem"
-          cp /etc/ssl/certs/ca-certificates.crt "$bundle"
-          if [ -n "$issuer" ]; then
-            curl --fail --silent --show-error --max-time 15 --retry 2 "https://$issuer" -o "$RUNNER_TEMP/phivolcs-ca.der"
-            openssl x509 -inform DER -in "$RUNNER_TEMP/phivolcs-ca.der" -out "$RUNNER_TEMP/phivolcs-issuer.pem"
-            openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-issuer.pem"
-            cat "$RUNNER_TEMP/phivolcs-issuer.pem" >> "$bundle"
-          fi
-          for attempt in 1 2 3; do
-            if SSL_CERT_FILE="$bundle" python tools/phivolcs/snapshot.py; then
-              python -c 'import json; from pathlib import Path; data = json.loads(Path("_site/data/latest.json").read_text()); print("PHIVOLCS snapshot:", data["fetched_at"], "records:", len(data["features"]))'
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep "$((attempt * 10))"
-          done
+          cp index.html script.js style.css earthquake-logo.jpg _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: snapshot
+    needs: site
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -76,3 +71,4 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
