@@ -25,6 +25,7 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,7 +50,16 @@ jobs:
             openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/phivolcs-issuer.pem"
             cat "$RUNNER_TEMP/phivolcs-issuer.pem" >> "$bundle"
           fi
-          SSL_CERT_FILE="$bundle" python tools/phivolcs/snapshot.py
+          for attempt in 1 2 3; do
+            if SSL_CERT_FILE="$bundle" python tools/phivolcs/snapshot.py; then
+              python -c 'import json; from pathlib import Path; data = json.loads(Path("_site/data/latest.json").read_text()); print("PHIVOLCS snapshot:", data["fetched_at"], "records:", len(data["features"]))'
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
